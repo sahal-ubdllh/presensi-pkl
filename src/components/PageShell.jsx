@@ -90,10 +90,10 @@ export function DaftarLangkah({ langkah }) {
 }
 
 // Deretan angka ringkasan (mono, dipisah garis) di sisi kontur, hanya desktop
-export function RingkasanAngka({ data, memuat }) {
+export function RingkasanAngka({ data, memuat, diHp = false }) {
   return (
     <dl
-      className="mt-10 hidden max-w-sm divide-x divide-primary-100 rounded-2xl bg-white/80 py-4 shadow-kartu ring-1 ring-primary-100 backdrop-blur lg:grid"
+      className={`${diHp ? "mt-4 grid" : "mt-10 hidden"} max-w-sm divide-x divide-primary-100 rounded-2xl bg-white/80 py-4 shadow-kartu ring-1 ring-primary-100 backdrop-blur lg:mt-10 lg:grid`}
       style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}
     >
       {data.map(([label, nilai, warna], i) => (

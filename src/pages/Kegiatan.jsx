@@ -14,7 +14,7 @@ const menuItems = [
   },
   {
     label: "Draft kegiatan",
-    desc: "Kegiatan yang belum dikirim",
+    desc: "Kegiatan yang belum dicatat",
     icon: FileEdit,
     path: "/draft-kegiatan",
     warna: "kuning",

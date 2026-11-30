@@ -1,30 +1,30 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Users, ClipboardCheck, Megaphone, BarChart3, ChevronRight } from "lucide-react";
+import { Users, ClipboardCheck, Megaphone, BarChart3, Archive, ChevronRight } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { getTodayString } from "../utils/dateUtils";
 import toast from "react-hot-toast";
 import DashboardLayout from "../components/DashboardLayout";
-import { FONT, TINTA, LATAR_KONTUR } from "../utils/tema";
+import { FONT, TINTA, LATAR_KONTUR, PITA_LOGO } from "../utils/tema";
 
 const ActionCard = ({ icon: Icon, title, desc, onClick, utama }) => (
   <button
     onClick={onClick}
-    className="group flex w-full items-center gap-4 rounded-xl border border-[#14213d]/10 bg-white p-4 text-left transition-colors hover:border-[#14213d]/25 sm:p-5"
+    className="group flex w-full items-center gap-4 rounded-2xl border border-primary-100 bg-white shadow-kartu p-4 text-left transition-colors hover:border-[#0c2d48]/25 sm:p-5"
   >
     <span
       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${
-        utama ? "bg-[#1d4ed8] text-white" : "bg-[#14213d]/[0.07] text-[#14213d]"
+        utama ? "bg-[#0369a1] text-white" : "bg-[#0c2d48]/[0.07] text-[#0c2d48]"
       }`}
     >
       <Icon className="h-5 w-5" strokeWidth={1.9} />
     </span>
     <span className="min-w-0 flex-1">
       <span className="block text-sm font-semibold">{title}</span>
-      <span className="mt-0.5 block text-xs leading-relaxed text-[#14213d]/60">{desc}</span>
+      <span className="mt-0.5 block text-xs leading-relaxed text-[#0c2d48]/60">{desc}</span>
     </span>
-    <ChevronRight className="h-4 w-4 shrink-0 text-[#14213d]/40 transition-transform group-hover:translate-x-0.5" />
+    <ChevronRight className="h-4 w-4 shrink-0 text-[#0c2d48]/40 transition-transform group-hover:translate-x-0.5" />
   </button>
 );
 
@@ -45,7 +45,8 @@ export default function DashboardAdmin() {
       supabase
         .from("users")
         .select("*", { count: "exact", head: true })
-        .eq("role", role);
+        .eq("role", role)
+        .neq("status_akun", "selesai");
 
     const load = async () => {
       try {
@@ -85,12 +86,12 @@ export default function DashboardAdmin() {
   if (loading)
     return (
       <div
-        className="flex min-h-screen items-center justify-center bg-[#f3efe6]"
+        className="flex min-h-screen items-center justify-center bg-[#f0f9ff]"
         style={{ ...FONT, color: TINTA }}
       >
         <div className="text-center">
-          <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-[#2b4c7e] border-t-transparent" />
-          <p className="text-sm text-[#14213d]/65">Memuat dashboard...</p>
+          <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-[#0369a1] border-t-transparent" />
+          <p className="text-sm text-[#0c2d48]/65">Memuat dashboard...</p>
         </div>
       </div>
     );
@@ -109,29 +110,30 @@ export default function DashboardAdmin() {
   ];
 
   return (
-    <DashboardLayout className="bg-[#f3efe6]">
+    <DashboardLayout className="bg-[#f0f9ff]">
       <div style={{ ...FONT, color: TINTA }}>
-        <header style={LATAR_KONTUR} className="pb-16 pt-6">
+        <header style={LATAR_KONTUR} className="relative pb-16 pt-6">
+          <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1" style={{ backgroundImage: PITA_LOGO }} />
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="flex items-center gap-3">
               <img src="/logo-dinsos.png" alt="Logo Dinas Sosial" className="h-9 w-auto" />
-              <div className="border-l border-[#14213d]/20 pl-3 text-xs leading-snug">
+              <div className="border-l border-[#0c2d48]/20 pl-3 text-xs leading-snug">
                 <p className="font-semibold">Dinas Sosial</p>
-                <p className="text-[#14213d]/65">Kabupaten Majalengka</p>
+                <p className="text-[#0c2d48]/65">Kabupaten Majalengka</p>
               </div>
             </div>
             <div className="mt-8">
-              <p className="font-mono text-xs tracking-wide text-[#2b4c7e]">{tanggal}</p>
+              <p className="font-mono text-xs tracking-wide text-[#0369a1]">{tanggal}</p>
               <h1 className="mt-1.5 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
                 Halo, {namaDepan}
               </h1>
-              <p className="mt-1 text-[15px] text-[#14213d]/70">Dashboard Admin</p>
+              <p className="mt-1 text-[15px] text-[#0c2d48]/70">Dashboard Admin</p>
             </div>
           </div>
         </header>
 
-        <div className="mx-auto -mt-10 max-w-6xl space-y-8 px-5 pb-28 sm:px-8">
-          <section className="rounded-xl bg-[#14213d] p-5 text-white shadow-[0_8px_24px_-12px_rgba(20,33,61,0.6)] sm:p-6 lg:flex lg:items-end lg:justify-between lg:gap-10">
+        <div className="relative mx-auto -mt-10 max-w-6xl space-y-8 px-5 pb-28 sm:px-8">
+          <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-primary-600 to-primary-800 p-5 text-white shadow-[0_12px_28px_-12px_rgba(3,105,161,0.65)] sm:p-6 lg:flex lg:items-end lg:justify-between lg:gap-10">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/60">
                 Hari ini
@@ -164,7 +166,7 @@ export default function DashboardAdmin() {
 
           <section>
             <h2 className="mb-2.5 flex items-baseline gap-3 text-sm font-semibold">
-              <span className="font-mono text-xs tabular-nums text-[#2b4c7e]">01</span>
+              <span className="font-mono text-xs tabular-nums text-[#0369a1]">01</span>
               Menu administrasi
             </h2>
             <div className="grid gap-3 md:grid-cols-2">
@@ -177,8 +179,8 @@ export default function DashboardAdmin() {
               />
               <ActionCard
                 icon={ClipboardCheck}
-                title="Review kegiatan dan presensi"
-                desc="Setujui atau tolak logbook dan presensi manual peserta"
+                title="Tinjau presensi manual"
+                desc="Setujui atau tolak pengajuan presensi manual peserta"
                 onClick={() => navigate("/dashboard-pembimbing")}
               />
               <ActionCard
@@ -186,6 +188,12 @@ export default function DashboardAdmin() {
                 title="Statistik peserta"
                 desc="Kehadiran dan kegiatan tiap peserta PKL"
                 onClick={() => navigate("/statistik-peserta")}
+              />
+              <ActionCard
+                icon={Archive}
+                title="Arsip peserta"
+                desc="Riwayat peserta PKL per tahun, termasuk yang sudah selesai"
+                onClick={() => navigate("/arsip-peserta")}
               />
               <ActionCard
                 icon={Megaphone}

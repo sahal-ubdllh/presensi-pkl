@@ -1,6 +1,10 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useState, useEffect } from "react";
-import { Megaphone, Plus, X, Send, Save, Trash2, Pencil } from "lucide-react";
+import {
+  Megaphone, Plus, X, Send, Save, Trash2, Pencil, ChevronDown, CalendarDays, FileText, TriangleAlert, Users,
+} from "lucide-react";
+import { format, formatDistanceToNowStrict, differenceInCalendarDays } from "date-fns";
+import { id as localeId } from "date-fns/locale";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { formatDate } from "../utils/dateUtils";
@@ -16,38 +20,167 @@ const pastikanBerubah = (data, pesan) => {
 
 // ─── Komponen kecil ────────────────────────────────────────────────────────────
 
-function AnnouncementCard({ item, canManage, onEdit, onDelete }) {
+// Jenis pengumuman ditebak dari kata kunci judul/isi supaya tiap kartu punya ikon dan warna
+// yang membantu dipindai sekilas. Tidak perlu kolom baru di database.
+const JENIS = [
+  { cocok: /(penting|wajib|segera|darurat|peringatan|perhatian)/i, ikon: TriangleAlert, warna: "merah", label: "Penting" },
+  { cocok: /(libur|cuti|hari raya|natal|tahun baru|idul|nyepi|kemerdekaan)/i, ikon: CalendarDays, warna: "kuning", label: "Libur" },
+  { cocok: /(laporan|tugas|kumpul|deadline|batas|logbook|kegiatan)/i, ikon: FileText, warna: "biru", label: "Tugas" },
+  { cocok: /(rapat|jadwal|acara|pertemuan|kunjungan|apel)/i, ikon: Users, warna: "hijau", label: "Acara" },
+];
+const jenisDari = (item) =>
+  JENIS.find((j) => j.cocok.test(item.judul || "")) ||
+  JENIS.find((j) => j.cocok.test(item.isi || "")) ||
+  { ikon: Megaphone, warna: "biru", label: "Info" };
+
+const hariLalu = (tgl) => differenceInCalendarDays(new Date(), new Date(tgl));
+const barukah = (tgl) => hariLalu(tgl) <= 7;
+const waktuRelatif = (tgl) => {
+  const d = hariLalu(tgl);
+  if (d <= 0) return "Hari ini";
+  if (d === 1) return "Kemarin";
+  return `${formatDistanceToNowStrict(new Date(tgl), { locale: localeId, unit: d < 30 ? "day" : undefined })} lalu`;
+};
+const bulanTahun = (tgl) => format(new Date(tgl), "MMMM yyyy", { locale: localeId });
+const panjang = (isi) => (isi || "").length > 140 || (isi || "").split("\n").length > 2;
+
+function TombolKelola({ item, onEdit, onDelete, terang = false }) {
+  const dasar = terang
+    ? "text-white/80 hover:bg-white/15 hover:text-white"
+    : "text-primary-600 hover:bg-primary-50";
   return (
-    <li className="rounded-2xl border border-l-4 border-primary-100 bg-white p-4 shadow-kartu sm:p-5" style={{ borderLeftColor: WARNA.langit }}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{item.judul}</h3>
-          <p className="mt-0.5 font-mono text-xs font-medium text-primary-700">{formatDate(item.created_at)}</p>
+    <div className="flex shrink-0 items-center gap-0.5">
+      <button
+        onClick={() => onEdit(item)}
+        className={`rounded-full p-2 transition-colors ${dasar}`}
+        title="Edit pengumuman"
+        aria-label="Edit pengumuman"
+      >
+        <Pencil className="h-4 w-4" />
+      </button>
+      <button
+        onClick={() => onDelete(item)}
+        className={`rounded-full p-2 transition-colors ${terang ? "text-white/80 hover:bg-white/15 hover:text-white" : "hover:bg-[#fee2e2]"}`}
+        style={terang ? undefined : { color: WARNA.merah }}
+        title="Hapus pengumuman"
+        aria-label="Hapus pengumuman"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+// Pengumuman paling baru: kartu besar berlatar gradien biru
+function PengumumanUtama({ item, canManage, onEdit, onDelete }) {
+  const [buka, setBuka] = useState(false);
+  const j = jenisDari(item);
+  const Ikon = j.ikon;
+  const bisaBuka = panjang(item.isi);
+  return (
+    <article className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-600 via-primary-700 to-primary-900 p-5 text-white shadow-[0_16px_36px_-14px_rgba(3,105,161,0.7)] sm:p-7">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-16 right-16 h-40 w-40 rounded-full bg-[#facc15]/15" />
+      <div aria-hidden="true" className="pointer-events-none absolute -left-8 bottom-0 h-24 w-24 rounded-full bg-[#4caf50]/15" />
+
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ring-1 ring-white/25">
+            Terbaru
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/90">
+            <Ikon className="h-3.5 w-3.5" /> {j.label}
+          </span>
         </div>
-        {canManage && (
-          <div className="flex shrink-0 items-center gap-0.5">
-            <button
-              onClick={() => onEdit(item)}
-              className="rounded-full p-2 text-primary-600 transition-colors hover:bg-primary-50"
-              title="Edit pengumuman"
-              aria-label="Edit pengumuman"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => onDelete(item)}
-              className="rounded-full p-2 transition-colors hover:bg-[#fee2e2]"
-              style={{ color: WARNA.merah }}
-              title="Hapus pengumuman"
-              aria-label="Hapus pengumuman"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+        {canManage && <TombolKelola item={item} onEdit={onEdit} onDelete={onDelete} terang />}
+      </div>
+
+      <h2 className="relative mt-4 text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{item.judul}</h2>
+      <p className="relative mt-1.5 font-mono text-xs text-white/75">
+        {formatDate(item.created_at)} · {waktuRelatif(item.created_at)}
+      </p>
+      <p className={`relative mt-4 whitespace-pre-wrap text-[15px] leading-relaxed text-white/90 ${buka ? "" : "line-clamp-4"}`}>
+        {item.isi}
+      </p>
+      {bisaBuka && (
+        <button
+          onClick={() => setBuka((v) => !v)}
+          className="relative mt-3 inline-flex items-center gap-1 text-sm font-semibold text-white underline-offset-4 hover:underline"
+        >
+          {buka ? "Ringkas" : "Baca selengkapnya"}
+          <ChevronDown className={`h-4 w-4 transition-transform ${buka ? "rotate-180" : ""}`} />
+        </button>
+      )}
+    </article>
+  );
+}
+
+function AnnouncementCard({ item, canManage, onEdit, onDelete }) {
+  const [buka, setBuka] = useState(false);
+  const j = jenisDari(item);
+  const Ikon = j.ikon;
+  const warna = SOFT[j.warna];
+  const bisaBuka = panjang(item.isi);
+  return (
+    <li className="group relative flex gap-3.5 overflow-hidden rounded-2xl border border-primary-100 bg-white p-4 shadow-kartu transition duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md sm:gap-4 sm:p-5">
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: warna.fg }} />
+      <span
+        className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+        style={{ backgroundColor: warna.bg, color: warna.fg }}
+      >
+        <Ikon className="h-5 w-5" strokeWidth={1.9} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="text-[15px] font-semibold leading-snug">{item.judul}</h3>
+              {barukah(item.created_at) && (
+                <span className="rounded-full bg-primary-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                  Baru
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 font-mono text-xs font-medium text-primary-700">
+              {formatDate(item.created_at)}
+              <span className="font-sans font-normal text-[#0c2d48]/50"> · {waktuRelatif(item.created_at)}</span>
+            </p>
           </div>
+          {canManage && <TombolKelola item={item} onEdit={onEdit} onDelete={onDelete} />}
+        </div>
+        <p className={`mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-[#0c2d48]/85 ${buka ? "" : "line-clamp-3"}`}>
+          {item.isi}
+        </p>
+        {bisaBuka && (
+          <button
+            onClick={() => setBuka((v) => !v)}
+            className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-primary-700 hover:text-primary-800"
+          >
+            {buka ? "Ringkas" : "Selengkapnya"}
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${buka ? "rotate-180" : ""}`} />
+          </button>
         )}
       </div>
-      <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-[#0c2d48]/85">{item.isi}</p>
     </li>
+  );
+}
+
+// Kerangka saat memuat (lebih nyaman dilihat daripada spinner)
+function KerangkaMuat() {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Memuat pengumuman">
+      <div className="h-48 animate-pulse rounded-3xl bg-primary-100/80" />
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="flex gap-4 rounded-2xl border border-primary-100 bg-white p-5 shadow-kartu">
+          <div className="h-11 w-11 animate-pulse rounded-2xl bg-primary-100" />
+          <div className="flex-1 space-y-2.5">
+            <div className="h-3.5 w-1/2 animate-pulse rounded bg-primary-100" />
+            <div className="h-3 w-1/4 animate-pulse rounded bg-primary-50" />
+            <div className="h-3 w-full animate-pulse rounded bg-primary-50" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -239,7 +372,7 @@ export default function Pengumuman({ readOnly = false }) {
   // ── MODE EMBED (di dalam Dashboard peserta) ────────────────────────────────
   if (readOnly) {
     return (
-      <section className="rounded-2xl border border-primary-100 bg-white p-5 text-[#0c2d48] shadow-kartu sm:p-6">
+      <section className="flex flex-col rounded-2xl border border-primary-100 bg-white p-5 text-[#0c2d48] shadow-kartu sm:p-6">
         <div className="flex items-baseline justify-between">
           <h2 className="text-sm font-semibold">Pengumuman terbaru</h2>
           <span className="flex h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: SOFT.kuning.bg, color: SOFT.kuning.fg }}><Megaphone className="h-4 w-4" /></span>
@@ -251,14 +384,33 @@ export default function Pengumuman({ readOnly = false }) {
         ) : pengumuman.length === 0 ? (
           <p className="py-8 text-center text-sm text-[#0c2d48]/50">Belum ada pengumuman</p>
         ) : (
-          <ul className="mt-3 divide-y divide-primary-100">
-            {pengumuman.map((item) => (
-              <li key={item.id} className="py-3 first:pt-1 last:pb-0">
-                <p className="line-clamp-1 text-sm font-semibold">{item.judul}</p>
-                <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-[#0c2d48]/70">{item.isi}</p>
-                <p className="mt-1.5 font-mono text-[11px] font-medium text-primary-700">{formatDate(item.created_at)}</p>
-              </li>
-            ))}
+          <ul className="mt-3 flex flex-1 flex-col divide-y divide-primary-100">
+            {pengumuman.map((item) => {
+              const j = jenisDari(item);
+              const Ikon = j.ikon;
+              return (
+                <li key={item.id} className="flex flex-1 items-center gap-3 py-3 first:pt-1 last:pb-0">
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: SOFT[j.warna].bg, color: SOFT[j.warna].fg }}
+                  >
+                    <Ikon className="h-4 w-4" strokeWidth={1.9} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className="line-clamp-1 text-sm font-semibold">{item.judul}</p>
+                      {barukah(item.created_at) && (
+                        <span className="shrink-0 rounded-full bg-primary-700 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                          Baru
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-[#0c2d48]/70">{item.isi}</p>
+                    <p className="mt-1.5 font-mono text-[11px] font-medium text-primary-700">{formatDate(item.created_at)}</p>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -266,6 +418,15 @@ export default function Pengumuman({ readOnly = false }) {
   }
 
   // ── MODE FULL PAGE ─────────────────────────────────────────────────────────
+  // Pengumuman terbaru tampil besar; sisanya dikelompokkan per bulan.
+  const kelompok = [];
+  pengumuman.slice(1).forEach((p) => {
+    const bulan = bulanTahun(p.created_at);
+    const grup = kelompok.find(([b]) => b === bulan);
+    if (grup) grup[1].push(p);
+    else kelompok.push([bulan, [p]]);
+  });
+
   return (
     <DashboardLayout className="bg-[#f0f9ff]">
       <div style={{ ...FONT, color: TINTA }}>
@@ -294,16 +455,18 @@ export default function Pengumuman({ readOnly = false }) {
         <div className="mx-auto max-w-5xl px-5 pb-28 pt-6 sm:px-8">
           <div className="lg:max-w-3xl">
             {loading ? (
-              <div className="flex justify-center rounded-2xl border border-primary-100 bg-white py-16 shadow-kartu">
-                <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#0369a1] border-t-transparent" />
-              </div>
+              <KerangkaMuat />
             ) : pengumuman.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-primary-200 bg-primary-50/60 px-6 py-14 text-center">
-                <p className="text-[15px] text-[#0c2d48]/70">Belum ada pengumuman.</p>
+              <div className="rounded-3xl border border-dashed border-primary-200 bg-white/70 px-6 py-14 text-center">
+                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary-100 text-primary-700">
+                  <Megaphone className="h-7 w-7" strokeWidth={1.8} />
+                </span>
+                <p className="mt-4 text-base font-semibold">Belum ada pengumuman</p>
+                <p className="mt-1 text-sm text-[#0c2d48]/65">Informasi dari pembimbing akan muncul di sini.</p>
                 {canManage && (
                   <button
                     onClick={() => setFormState({ item: null })}
-                    className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-primary-700 px-5 text-sm font-bold text-white hover:bg-primary-600"
+                    className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-primary-700 px-5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(3,105,161,0.28)] hover:bg-primary-600"
                   >
                     <Plus className="h-4 w-4" />
                     Buat pengumuman pertama
@@ -311,17 +474,36 @@ export default function Pengumuman({ readOnly = false }) {
                 )}
               </div>
             ) : (
-              <ul className="space-y-2.5">
-                {pengumuman.map((item) => (
-                  <AnnouncementCard
-                    key={item.id}
-                    item={item}
-                    canManage={canManage}
-                    onEdit={(it) => setFormState({ item: it })}
-                    onDelete={handleDelete}
-                  />
+              <div className="space-y-6">
+                <PengumumanUtama
+                  item={pengumuman[0]}
+                  canManage={canManage}
+                  onEdit={(it) => setFormState({ item: it })}
+                  onDelete={handleDelete}
+                />
+                {kelompok.map(([bulan, daftarBulan]) => (
+                  <section key={bulan}>
+                    <h2 className="mb-2.5 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-[#0c2d48]/60">
+                      {bulan}
+                      <span className="rounded-full bg-primary-100 px-2 py-0.5 font-mono text-[11px] text-primary-700">
+                        {daftarBulan.length}
+                      </span>
+                      <span aria-hidden="true" className="h-px flex-1 bg-primary-100" />
+                    </h2>
+                    <ul className="space-y-2.5">
+                      {daftarBulan.map((item) => (
+                        <AnnouncementCard
+                          key={item.id}
+                          item={item}
+                          canManage={canManage}
+                          onEdit={(it) => setFormState({ item: it })}
+                          onDelete={handleDelete}
+                        />
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
         </div>

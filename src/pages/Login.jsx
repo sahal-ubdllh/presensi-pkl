@@ -1,5 +1,5 @@
 import { MEREK } from "../utils/merek";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import "@fontsource-variable/public-sans";
@@ -18,7 +18,7 @@ const SOFT_LANGKAH = [
 const LANGKAH = [
   ["01", "Presensi di area kantor"],
   ["02", "Isi logbook harian"],
-  ["03", "Ditinjau oleh pembimbing"],
+  ["03", "Dipantau oleh pembimbing"],
 ];
 
 // Pesan dari Supabase berbahasa Inggris dan bisa membocorkan teknis,
@@ -28,7 +28,8 @@ function pesanLogin(error) {
   const msg = String(error?.message || "").toLowerCase();
   if (msg.includes("invalid login credentials")) return "Email atau password salah";
   if (msg.includes("email not confirmed")) return "Email belum dikonfirmasi. Hubungi admin.";
-  if (msg.includes("banned") || msg.includes("not allowed")) return "Akun tidak dapat digunakan. Hubungi admin.";
+  if (msg.includes("banned") || msg.includes("not allowed") || msg.includes("user_banned"))
+    return "Akun Anda sudah tidak aktif karena masa PKL telah selesai. Hubungi admin bila perlu.";
   if (msg.includes("rate limit") || msg.includes("too many")) return "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.";
   if (msg.includes("failed to fetch") || msg.includes("network")) return "Tidak bisa terhubung ke server. Periksa koneksi internet.";
   return "Email atau password salah";
@@ -44,6 +45,15 @@ export default function Login() {
   const [remember, setRemember] = useState(true);
   const [kontak, setKontak] = useState(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("akun_selesai")) {
+        sessionStorage.removeItem("akun_selesai");
+        toast.error("Akun Anda sudah tidak aktif karena masa PKL telah selesai. Hubungi admin bila perlu.");
+      }
+    } catch { /* abaikan */ }
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -96,7 +106,7 @@ export default function Login() {
           </p>
           <p className="mt-4 hidden max-w-md text-base leading-relaxed text-[#0c2d48]/75 lg:block">
             Catat kehadiran dan logbook harian peserta praktik kerja lapangan,
-            ditinjau langsung oleh pembimbing.
+            dipantau langsung oleh pembimbing.
           </p>
 
           <ol className="mt-10 hidden max-w-sm space-y-2.5 lg:block">
@@ -140,7 +150,7 @@ export default function Login() {
                 type="email"
                 autoComplete="username"
                 inputMode="email"
-                placeholder="nama@email.com"
+                placeholder="Masukkan email..."
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-primary-600 focus:ring-4 focus:ring-primary-600/15"
@@ -170,6 +180,7 @@ export default function Login() {
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   value={password}
+                  placeholder="Masukkan password..."
                   onChange={(e) => setPassword(e.target.value)}
                   className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-12 text-base text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-primary-600 focus:ring-4 focus:ring-primary-600/15"
                   required

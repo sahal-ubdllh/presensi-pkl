@@ -61,7 +61,14 @@ export const AuthProvider = ({ children }) => {
         throw error;
       }
       
-      console.log('Profile fetched:', data);
+      // Akun peserta yang masa PKL-nya sudah selesai tidak boleh memakai sesi yang masih berlaku
+      if (data.status_akun === 'selesai') {
+        await supabase.auth.signOut();
+        setUser(null);
+        setProfile(null);
+        try { sessionStorage.setItem('akun_selesai', '1'); } catch { /* abaikan */ }
+        return;
+      }
       setProfile(data);
     } catch (error) {
       console.error('Fetch profile error:', error);

@@ -18,6 +18,8 @@ import DashboardPembimbing from "./pages/DashboardPembimbing";
 import ManageUsers from "./pages/ManageUsers";
 import StatistikPeserta from "./pages/StatistikPeserta";
 import DashboardAdmin from "./pages/DashboardAdmin";
+import ArsipPeserta from "./pages/ArsipPeserta";
+import DetailArsipPeserta from "./pages/DetailArsipPeserta";
 
 const ProtectedRoute = ({ children }) => {
   const { user } = useAuth();
@@ -204,6 +206,22 @@ function AppRoutes() {
         element={
           <RoleProtectedRoute allowedRoles={["admin"]}>
             <ManageUsers />
+          </RoleProtectedRoute>
+        }
+      />
+      <Route
+        path="/arsip-peserta"
+        element={
+          <RoleProtectedRoute allowedRoles={["pembimbing", "admin"]}>
+            <ArsipPeserta />
+          </RoleProtectedRoute>
+        }
+      />
+      <Route
+        path="/arsip-peserta/:id"
+        element={
+          <RoleProtectedRoute allowedRoles={["pembimbing", "admin"]}>
+            <DetailArsipPeserta />
           </RoleProtectedRoute>
         }
       />

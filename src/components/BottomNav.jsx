@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Home, MapPin, FileText, User, LayoutDashboard, Users, BarChart3 } from "lucide-react"; // Tambahkan icon Users
+import { Home, MapPin, FileText, User, LayoutDashboard, Users, BarChart3, Archive } from "lucide-react"; // Tambahkan icon Users
 import { useAuth } from "../context/AuthContext";
 
 export default function BottomNav() {
@@ -23,6 +23,7 @@ export default function BottomNav() {
   const pembimbingNavItems = [
     { path: "/dashboard-pembimbing", icon: LayoutDashboard, label: "Review" },
     { path: "/statistik-peserta", icon: BarChart3, label: "Statistik" },
+    { path: "/arsip-peserta", icon: Archive, label: "Arsip" },
     { path: "/profil", icon: User, label: "Profil" },
   ];
 

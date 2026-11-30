@@ -184,53 +184,122 @@ const labelPresensi = (r) => {
   return clean(r.status) || "-";
 };
 
+// ---------------- Bagian per bulan ----------------
+// Satu PDF memuat semua bulan. Tiap bulan mulai di halaman baru, punya judul,
+// ringkasan, tabel sendiri (nomor urut mulai dari 1), dan kotak tanda tangan pembimbing.
+const NAMA_BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const kunciBulan = (t) => String(t ?? "").slice(0, 7);
+const labelBulan = (k) => `${NAMA_BULAN[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+
+// Kelompokkan baris per bulan, bulan tertua dulu, isi bulan urut kronologis
+function kelompokkan(rows, ambilTanggal) {
+  const peta = new Map();
+  [...rows]
+    .sort((a, b) => String(ambilTanggal(a)).localeCompare(String(ambilTanggal(b))) || (a.jenis === "pulang") - (b.jenis === "pulang"))
+    .forEach((r) => {
+      const k = kunciBulan(ambilTanggal(r));
+      if (!peta.has(k)) peta.set(k, []);
+      peta.get(k).push(r);
+    });
+  return [...peta.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+// Tanggal di kotak tanda tangan: akhir bulan tersebut (atau hari ini bila bulannya belum berakhir)
+function tanggalTtd(kunci) {
+  const [y, m] = kunci.split("-").map(Number);
+  const akhir = new Date(y, m, 0);
+  const t = akhir > new Date() ? new Date() : akhir;
+  return format(t, "dd MMMM yyyy", { locale: localeId });
+}
+
+// Kotak tanda tangan pembimbing (tanda tangan basah) di bawah tabel.
+// Jika sisa halaman tidak cukup, kotak dipindah utuh ke halaman berikutnya.
+function kotakTandaTangan(doc, kunci) {
+  const TINGGI = 52;
+  const batasBawah = 280;
+  let y = (doc.lastAutoTable?.finalY ?? 60) + 12;
+  if (y + TINGGI > batasBawah) {
+    doc.addPage();
+    y = 30;
+  }
+  const x = 210 - MARGIN - 35;
+  doc.setFont(FONT, "normal");
+  doc.setFontSize(UKURAN);
+  doc.setTextColor(0, 0, 0);
+  doc.text(`Majalengka, ${tanggalTtd(kunci)}`, x, y, { align: "center" });
+  doc.text("Pembimbing Lapangan,", x, y + 6, { align: "center" });
+  doc.setLineWidth(0.3);
+  doc.setDrawColor(0, 0, 0);
+  doc.line(x - 35, y + 42, x + 35, y + 42);
+  doc.text("Nama / NIP", x, y + 47, { align: "center" });
+}
+
+function bagianBulan(doc, autoTable, { kunci, pertama, yAwal, ringkasan, head, body, columnStyles, gayaTambahan }) {
+  let y = yAwal;
+  if (!pertama) {
+    doc.addPage();
+    y = 28;
+  }
+  doc.setTextColor(0, 0, 0);
+  doc.setFont(FONT, "bold");
+  doc.setFontSize(UKURAN);
+  doc.text(`Bulan: ${labelBulan(kunci)}`, MARGIN, y);
+  doc.setFont(FONT, "normal");
+  doc.text(clean(ringkasan), MARGIN, y + 6);
+  autoTable(doc, { ...gayaTabel, ...gayaTambahan, startY: y + 11, head, body, columnStyles });
+  kotakTandaTangan(doc, kunci);
+}
+
+const rangkumPeriode = (kunciList) =>
+  kunciList.length === 1
+    ? labelBulan(kunciList[0])
+    : `${labelBulan(kunciList[0])} - ${labelBulan(kunciList[kunciList.length - 1])}`;
+
 // ---------------- Presensi ----------------
 export async function buildPresensiPdf(profile, rows) {
   const { doc, autoTable, logo } = await newDoc();
-  const hadirRows = rows.filter(
-    (r) => (r.status === "hadir" || r.status === "terlambat") && r.jenis === "masuk",
-  );
-  const hadirHari = new Set(hadirRows.map((r) => r.tanggal)).size;
-  const terlambatHari = new Set(
-    hadirRows.filter((r) => r.status === "terlambat").map((r) => r.tanggal),
-  ).size;
-  const hariUnik = (st) =>
-    new Set(rows.filter((r) => r.status === st && r.jenis === "masuk").map((r) => r.tanggal)).size;
+  const bulanBulan = kelompokkan(rows, (r) => r.tanggal);
+  const hariUnik = (rs, fn) => new Set(rs.filter(fn).map((r) => r.tanggal)).size;
+  const hitungHadir = (rs) => hariUnik(rs, (r) => r.jenis === "masuk" && r.status === "hadir");
+  const hitungTerlambat = (rs) => hariUnik(rs, (r) => r.jenis === "masuk" && r.status === "terlambat");
+  const hitungStatus = (rs, st) => hariUnik(rs, (r) => r.jenis === "masuk" && r.status === st);
+
   const startY = header(
     doc,
     logo,
     "Riwayat Presensi",
     profile,
-    `Total catatan ${rows.length}; hadir ${hadirHari} hari; terlambat ${terlambatHari} hari; izin ${hariUnik("izin")} hari; sakit ${hariUnik("sakit")} hari.`,
+    `Periode ${bulanBulan.length ? rangkumPeriode(bulanBulan.map(([k]) => k)) : "-"} (${bulanBulan.length} bulan); hadir ${hitungHadir(rows)} hari; terlambat ${hitungTerlambat(rows)} hari; izin ${hitungStatus(rows, "izin")} hari; sakit ${hitungStatus(rows, "sakit")} hari.`,
   );
 
-  autoTable(doc, {
-    ...gayaTabel,
-    startY,
-    head: [["No", "Tanggal", "Jenis", "Jam", "Metode", "Status", "Keterangan"]],
-    body: rows.map((r, i) => [
-      i + 1,
-      tgl(r.tanggal),
-      r.jenis === "pulang" ? "Pulang" : "Masuk",
-      r.metode === "manual" ? "-" : jam(r.created_at),
-      r.metode === "manual" ? "Manual" : "Otomatis",
-      labelPresensi(r),
-      r.metode === "manual"
-        ? clean(r.alasan) || "-"
-        : r.dalam_radius
-          ? "Di area kantor"
-          : "Di luar area",
-    ]),
-    columnStyles: {
-      0: { cellWidth: 10, halign: "center" },
-      1: { cellWidth: 27 },
-      2: { cellWidth: 17, halign: "center" },
-      3: { cellWidth: 15, halign: "center" },
-      4: { cellWidth: 21, halign: "center" },
-      5: { cellWidth: 30 },
-      6: { cellWidth: "auto" },
-    },
+  bulanBulan.forEach(([kunci, rs], i) => {
+    bagianBulan(doc, autoTable, {
+      kunci,
+      pertama: i === 0,
+      yAwal: startY,
+      ringkasan: `Hadir ${hitungHadir(rs)} hari; terlambat ${hitungTerlambat(rs)} hari; izin ${hitungStatus(rs, "izin")} hari; sakit ${hitungStatus(rs, "sakit")} hari.`,
+      head: [["No", "Tanggal", "Jenis", "Jam", "Metode", "Status", "Keterangan"]],
+      body: rs.map((r, n) => [
+        n + 1,
+        tgl(r.tanggal),
+        r.jenis === "pulang" ? "Pulang" : "Masuk",
+        r.metode === "manual" ? "-" : jam(r.created_at),
+        r.metode === "manual" ? "Manual" : "Otomatis",
+        labelPresensi(r),
+        r.metode === "manual" ? clean(r.alasan) || "-" : r.dalam_radius ? "Di area kantor" : "Di luar area",
+      ]),
+      columnStyles: {
+        0: { cellWidth: 10, halign: "center" },
+        1: { cellWidth: 27 },
+        2: { cellWidth: 17, halign: "center" },
+        3: { cellWidth: 15, halign: "center" },
+        4: { cellWidth: 21, halign: "center" },
+        5: { cellWidth: 30 },
+        6: { cellWidth: "auto" },
+      },
+    });
   });
+  if (bulanBulan.length === 0) doc.text("Belum ada data presensi.", MARGIN, startY + 4);
   footer(doc);
   return doc;
 }
@@ -241,56 +310,41 @@ export async function downloadPresensiPdf(profile, rows) {
 }
 
 // ---------------- Kegiatan ----------------
-// Kotak tanda tangan pembimbing (tanda tangan basah) di bawah tabel.
-// Jika sisa halaman tidak cukup, kotak dipindah utuh ke halaman berikutnya.
-function kotakTandaTangan(doc) {
-  const TINGGI = 52; // tempat, jabatan, ruang tanda tangan, garis nama
-  const batasBawah = 280;
-  let y = (doc.lastAutoTable?.finalY ?? 60) + 12;
-  if (y + TINGGI > batasBawah) {
-    doc.addPage();
-    y = 30;
-  }
-  const x = 210 - MARGIN - 35; // titik tengah blok, rata kanan
-  doc.setFont(FONT, "normal");
-  doc.setFontSize(UKURAN);
-  doc.setTextColor(0, 0, 0);
-  doc.text(`Majalengka, ${format(new Date(), "dd MMMM yyyy", { locale: localeId })}`, x, y, { align: "center" });
-  doc.text("Pembimbing Lapangan,", x, y + 6, { align: "center" });
-  // ruang kosong 28 mm untuk tanda tangan basah
-  doc.setLineWidth(0.3);
-  doc.setDrawColor(0, 0, 0);
-  doc.line(x - 35, y + 42, x + 35, y + 42);
-  doc.text("Nama / NIP", x, y + 47, { align: "center" });
-}
-
 export async function buildKegiatanPdf(profile, rows) {
   const { doc, autoTable, logo } = await newDoc();
+  const ambilTgl = (r) => r.tanggal || r.created_at;
+  const bulanBulan = kelompokkan(rows, ambilTgl);
   const adaJudul = rows.some((r) => clean(r.judul));
+  const hariAda = (rs) => new Set(rs.map((r) => String(ambilTgl(r)).slice(0, 10))).size;
+
   const startY = header(
     doc,
     logo,
     "Riwayat Kegiatan",
     profile,
-    `Total ${rows.length} kegiatan.`,
+    `Total ${rows.length} kegiatan pada ${hariAda(rows)} hari${bulanBulan.length ? `; periode ${rangkumPeriode(bulanBulan.map(([k]) => k))} (${bulanBulan.length} bulan)` : ""}.`,
   );
 
-  autoTable(doc, {
-    ...gayaTabel,
-    startY,
-    head: [adaJudul ? ["No", "Tanggal", "Judul", "Uraian Kegiatan"] : ["No", "Tanggal", "Uraian Kegiatan"]],
-    body: rows.map((r, i) => [
-      i + 1,
-      tgl(r.tanggal || r.created_at),
-      ...(adaJudul ? [clean(r.judul) || "-"] : []),
-      clean(r.uraian) || "-",
-    ]),
-    styles: { ...gayaTabel.styles, valign: "top" },
-    columnStyles: adaJudul
-      ? { 0: { cellWidth: 10, halign: "center" }, 1: { cellWidth: 27 }, 2: { cellWidth: 40 }, 3: { cellWidth: "auto" } }
-      : { 0: { cellWidth: 10, halign: "center" }, 1: { cellWidth: 27 }, 2: { cellWidth: "auto" } },
+  bulanBulan.forEach(([kunci, rs], i) => {
+    bagianBulan(doc, autoTable, {
+      kunci,
+      pertama: i === 0,
+      yAwal: startY,
+      ringkasan: `${rs.length} kegiatan pada ${hariAda(rs)} hari.`,
+      head: [adaJudul ? ["No", "Tanggal", "Judul", "Uraian Kegiatan"] : ["No", "Tanggal", "Uraian Kegiatan"]],
+      body: rs.map((r, n) => [
+        n + 1,
+        tgl(ambilTgl(r)),
+        ...(adaJudul ? [clean(r.judul) || "-"] : []),
+        clean(r.uraian) || "-",
+      ]),
+      gayaTambahan: { styles: { ...gayaTabel.styles, valign: "top" } },
+      columnStyles: adaJudul
+        ? { 0: { cellWidth: 10, halign: "center" }, 1: { cellWidth: 27 }, 2: { cellWidth: 40 }, 3: { cellWidth: "auto" } }
+        : { 0: { cellWidth: 10, halign: "center" }, 1: { cellWidth: 27 }, 2: { cellWidth: "auto" } },
+    });
   });
-  kotakTandaTangan(doc);
+  if (bulanBulan.length === 0) doc.text("Belum ada data kegiatan.", MARGIN, startY + 4);
   footer(doc);
   return doc;
 }

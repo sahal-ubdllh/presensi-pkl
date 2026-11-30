@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Trash2,
+  UserX,
+  CalendarRange,
+  Archive,
   Search,
   UserPlus,
   X,
@@ -11,22 +13,13 @@ import {
   Copy,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { callAdminUsers } from "../lib/adminUsers";
+import { teksPeriode, hariIniWIB } from "../utils/periode";
 import toast from "react-hot-toast";
 import PageShell, { RingkasanAngka } from "../components/PageShell";
 import { FONT, TINTA, WARNA, INPUT_CLS } from "../utils/tema";
 
 // Panggil Edge Function admin-users dan ambil pesan error yang jelas
-const callAdminUsers = async (body) => {
-  const { data, error } = await supabase.functions.invoke("admin-users", { body });
-  if (error) {
-    let msg = error.message;
-    try { msg = (await error.context.json()).error || msg; } catch { /* abaikan */ }
-    throw new Error(msg);
-  }
-  if (data?.error) throw new Error(data.error);
-  return data;
-};
-
 export default function ManageUsers() {
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
@@ -48,7 +41,13 @@ export default function ManageUsers() {
     jenis_peserta: "Mahasiswa",
     asal_instansi: "",
     role: "peserta",
+    periode_mulai: hariIniWIB(),
+    periode_selesai: "",
   });
+  // Ubah periode PKL peserta
+  const [periodeTarget, setPeriodeTarget] = useState(null);
+  const [periodeForm, setPeriodeForm] = useState({ mulai: "", selesai: "" });
+  const [periodeSaving, setPeriodeSaving] = useState(false);
 
   // Fetch users berdasarkan tab yang aktif
   useEffect(() => {
@@ -59,6 +58,7 @@ export default function ManageUsers() {
           .from("users")
           .select("*")
           .eq("role", activeTab === "peserta" ? "peserta" : "pembimbing")
+          .neq("status_akun", "selesai") // yang sudah selesai ada di halaman Arsip
           .order("created_at", { ascending: false });
 
         if (error) throw error;
@@ -93,6 +93,8 @@ export default function ManageUsers() {
         jenis_peserta: "Mahasiswa",
         asal_instansi: "",
         role: activeTab === "peserta" ? "peserta" : "pembimbing",
+        periode_mulai: hariIniWIB(),
+        periode_selesai: "",
       });
 
       // Refresh list setelah delay singkat agar trigger DB selesai
@@ -101,7 +103,9 @@ export default function ManageUsers() {
           const { data } = await supabase
             .from("users")
             .select("*")
-            .eq("role", activeTab === "peserta" ? "peserta" : "pembimbing");
+            .eq("role", activeTab === "peserta" ? "peserta" : "pembimbing")
+            .neq("status_akun", "selesai")
+            .order("created_at", { ascending: false });
           setUsers(data || []);
         };
         fetchUsers();
@@ -165,23 +169,55 @@ export default function ManageUsers() {
     }
   };
 
-  const handleDeleteUser = async (id, email) => {
+  const handleDeleteUser = async (user) => {
+    const peserta = user.role === "peserta";
     if (
       !window.confirm(
-        `Yakin ingin menonaktifkan ${email}? Akun ini tidak akan bisa login lagi.`,
+        `Nonaktifkan ${user.nama_lengkap || user.email}?\n\nAkun ini tidak bisa login lagi.${
+          peserta ? " Data presensi dan kegiatannya tetap tersimpan di Arsip peserta" : ""
+        }, dan akun bisa diaktifkan kembali kapan saja.`,
       )
     )
       return;
 
     try {
-      // Nonaktifkan di server: akun diblokir login + ditandai deleted
-      await callAdminUsers({ action: "deactivate", id });
+      // Akun diblokir login dan ditandai selesai; email dan datanya tidak diubah
+      await callAdminUsers({ action: "deactivate", id: user.id });
 
-      toast.success("User berhasil dinonaktifkan");
-      setUsers(users.filter((u) => u.id !== id));
+      toast.success(peserta ? "Peserta dinonaktifkan dan dipindah ke Arsip" : "Akun dinonaktifkan");
+      setUsers((daftar) => daftar.filter((u) => u.id !== user.id));
     } catch (err) {
       console.error(err);
       toast.error(err.message || "Gagal menonaktifkan user");
+    }
+  };
+
+  const bukaPeriode = (user) => {
+    setPeriodeTarget(user);
+    setPeriodeForm({ mulai: user.periode_mulai || "", selesai: user.periode_selesai || "" });
+  };
+
+  const simpanPeriode = async (e) => {
+    e.preventDefault();
+    setPeriodeSaving(true);
+    try {
+      await callAdminUsers({
+        action: "update_periode",
+        id: periodeTarget.id,
+        periode_mulai: periodeForm.mulai,
+        periode_selesai: periodeForm.selesai,
+      });
+      toast.success("Periode PKL disimpan");
+      setUsers((daftar) =>
+        daftar.map((u) =>
+          u.id === periodeTarget.id ? { ...u, periode_mulai: periodeForm.mulai, periode_selesai: periodeForm.selesai } : u,
+        ),
+      );
+      setPeriodeTarget(null);
+    } catch (err) {
+      toast.error(err.message || "Gagal menyimpan periode");
+    } finally {
+      setPeriodeSaving(false);
     }
   };
 
@@ -223,8 +259,19 @@ export default function ManageUsers() {
           </button>
         }
         judul="Kelola pengguna"
-        deskripsi="Tambah, lihat, dan nonaktifkan akun peserta dan pembimbing."
-        samping={<RingkasanAngka data={[[peranTab, users.length]]} memuat={loading} />}
+        deskripsi="Tambah akun, atur periode PKL, dan nonaktifkan akun. Peserta yang sudah selesai ada di Arsip."
+        samping={
+          <>
+            <RingkasanAngka data={[[`${peranTab} aktif`, users.length]]} memuat={loading} />
+            <button
+              onClick={() => navigate("/arsip-peserta")}
+              className="mt-6 hidden items-center gap-1.5 text-sm font-semibold text-primary-700 hover:underline lg:inline-flex"
+            >
+              <Archive className="h-4 w-4" />
+              Lihat arsip peserta
+            </button>
+          </>
+        }
         lebar="lg:max-w-xl"
       >
         <div className="space-y-4">
@@ -289,8 +336,24 @@ export default function ManageUsers() {
                         {[user.jenis_peserta, user.asal_instansi].filter(Boolean).join(" · ")}
                       </p>
                     )}
+                    {user.role === "peserta" && (
+                      <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-primary-700">
+                        <CalendarRange className="h-3 w-3 shrink-0" />
+                        {teksPeriode(user.periode_mulai, user.periode_selesai)}
+                      </p>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center">
+                    {user.role === "peserta" && (
+                      <button
+                        onClick={() => bukaPeriode(user)}
+                        className="rounded-full p-2 text-primary-600 transition-colors hover:bg-primary-50"
+                        title="Atur periode PKL"
+                        aria-label="Atur periode PKL"
+                      >
+                        <CalendarRange className="h-[18px] w-[18px]" />
+                      </button>
+                    )}
                     <button
                       onClick={() => bukaReset(user)}
                       className="rounded-full p-2 text-primary-600 transition-colors hover:bg-primary-50"
@@ -300,13 +363,13 @@ export default function ManageUsers() {
                       <KeyRound className="h-[18px] w-[18px]" />
                     </button>
                     <button
-                      onClick={() => handleDeleteUser(user.id, user.email)}
+                      onClick={() => handleDeleteUser(user)}
                       className="rounded-full p-2 transition-colors hover:bg-[#fee2e2]"
                       style={{ color: WARNA.merah }}
                       title="Nonaktifkan akun"
                       aria-label="Nonaktifkan akun"
                     >
-                      <Trash2 className="h-[18px] w-[18px]" />
+                      <UserX className="h-[18px] w-[18px]" />
                     </button>
                   </div>
                 </li>
@@ -404,6 +467,56 @@ export default function ManageUsers() {
         </div>
       )}
 
+      {/* Modal atur periode PKL */}
+      {periodeTarget && (
+        <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
+          <div className={panelCls}>
+            <button onClick={() => setPeriodeTarget(null)} className={tutupCls} aria-label="Tutup">
+              <X className="h-5 w-5" />
+            </button>
+            <h2 className="text-lg font-bold tracking-tight">Periode PKL</h2>
+            <p className="mb-5 mt-1 text-sm text-[#0c2d48]/65">{periodeTarget.nama_lengkap}</p>
+            <form onSubmit={simpanPeriode} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="p-mulai" className={labelCls}>Mulai</label>
+                  <input
+                    id="p-mulai"
+                    required
+                    type="date"
+                    value={periodeForm.mulai}
+                    onChange={(e) => setPeriodeForm({ ...periodeForm, mulai: e.target.value })}
+                    className={`${INPUT_CLS} h-11`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="p-selesai" className={labelCls}>Selesai</label>
+                  <input
+                    id="p-selesai"
+                    required
+                    type="date"
+                    min={periodeForm.mulai || undefined}
+                    value={periodeForm.selesai}
+                    onChange={(e) => setPeriodeForm({ ...periodeForm, selesai: e.target.value })}
+                    className={`${INPUT_CLS} h-11`}
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-[#0c2d48]/60">
+                Memperpanjang PKL? Ubah tanggal selesai di sini sebelum tanggalnya lewat, supaya akun tidak dinonaktifkan otomatis.
+              </p>
+              <button
+                type="submit"
+                disabled={periodeSaving}
+                className="h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-60"
+              >
+                {periodeSaving ? "Menyimpan..." : "Simpan periode"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Modal tambah user */}
       {showModal && (
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
@@ -491,6 +604,32 @@ export default function ManageUsers() {
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
+                  <div>
+                    <label htmlFor="u-mulai" className={labelCls}>Mulai PKL</label>
+                    <input
+                      id="u-mulai"
+                      required
+                      type="date"
+                      value={newUser.periode_mulai}
+                      onChange={(e) => setNewUser({ ...newUser, periode_mulai: e.target.value })}
+                      className={`${INPUT_CLS} h-11`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="u-selesai" className={labelCls}>Selesai PKL</label>
+                    <input
+                      id="u-selesai"
+                      required
+                      type="date"
+                      min={newUser.periode_mulai || undefined}
+                      value={newUser.periode_selesai}
+                      onChange={(e) => setNewUser({ ...newUser, periode_selesai: e.target.value })}
+                      className={`${INPUT_CLS} h-11`}
+                    />
+                  </div>
+                  <p className="col-span-2 -mt-1 text-xs text-[#0c2d48]/60">
+                    Akun otomatis nonaktif sehari setelah tanggal selesai. Datanya tetap ada di Arsip.
+                  </p>
                 </div>
               )}
 

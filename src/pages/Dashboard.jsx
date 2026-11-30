@@ -370,7 +370,7 @@ export default function Dashboard() {
 
           {/* ── Statistik + pengumuman ── */}
           <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
-            <section className="rounded-2xl border border-primary-100 bg-white p-5 shadow-kartu sm:p-6">
+            <section className="flex flex-col rounded-2xl border border-primary-100 bg-white p-5 shadow-kartu sm:p-6">
               <div className="flex items-baseline justify-between">
                 <h2 className="text-sm font-semibold">Statistik kehadiran</h2>
                 <span className="rounded-full bg-primary-50 px-2.5 py-1 font-mono text-xs text-primary-700">{getCurrentMonthYear()}</span>
@@ -378,7 +378,7 @@ export default function Dashboard() {
 
               <div className="mt-5 grid grid-cols-3 gap-2.5">
                 {statistik.map((s) => (
-                  <div key={s.label} className="rounded-xl px-3 py-3" style={{ backgroundColor: s.soft.bg }}>
+                  <div key={s.label} className="rounded-xl px-3 py-3.5" style={{ backgroundColor: s.soft.bg }}>
                     <p className="font-mono text-3xl font-semibold tabular-nums leading-none" style={{ color: s.titik }}>{s.nilai}</p>
                     <p className="mt-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: s.titik }}>
                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.titik }} />
@@ -388,7 +388,20 @@ export default function Dashboard() {
                 ))}
               </div>
 
-              <div className="mt-7">
+              <dl className="mt-5 divide-y divide-primary-100 text-sm">
+                {[
+                  ["Hari kerja berjalan", `${monthlyStats.totalHariKerja} hari`],
+                  ["Hadir tepat waktu", `${Math.max(monthlyStats.hadir - monthlyStats.terlambat, 0)} hari`],
+                  ["Terlambat", `${monthlyStats.terlambat} kali`],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between py-2.5">
+                    <dt className="text-[#0c2d48]/65">{k}</dt>
+                    <dd className="font-mono text-[13px] font-semibold tabular-nums">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="mt-auto border-t border-primary-100 pt-5">
                 <div className="flex items-baseline justify-between">
                   <span className="text-xs font-medium text-[#0c2d48]/75">Tingkat kehadiran</span>
                   <span className="font-mono text-sm font-bold" style={{ color: warnaPersen }}>{attendancePercentage}%</span>

@@ -6,6 +6,8 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { downloadPresensiPdf } from "../utils/pdfExport";
 import toast from "react-hot-toast";
+import { daftarBulan, bulanAwal, kunciBulan, labelBulan } from "../utils/bulan";
+import PemilihBulan from "../components/PemilihBulan";
 import { FONT, TINTA, LATAR_KONTUR, PITA_LOGO, gayaChip, WARNA as WARNA_TEMA } from "../utils/tema";
 
 
@@ -62,6 +64,7 @@ export default function RiwayatPresensi() {
   const [riwayat, setRiwayat] = useState([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [bulan, setBulan] = useState(undefined); // undefined = otomatis, null = semua bulan
 
   useEffect(() => {
     if (!profile?.id) return;
@@ -73,7 +76,8 @@ export default function RiwayatPresensi() {
           .select("*")
           .eq("user_id", profile.id)
           .order("tanggal", { ascending: false })
-          .limit(50);
+          .order("jenis", { ascending: true })
+          .limit(1000);
         if (error) throw error;
         if (!batal) setRiwayat(data || []);
       } catch (error) {
@@ -87,23 +91,15 @@ export default function RiwayatPresensi() {
     };
   }, [profile?.id]);
 
-  // Ambil SEMUA riwayat (tampilan hanya memuat 50 terbaru), lalu buat PDF
+  // PDF memuat semua bulan (bukan hanya bulan yang sedang dilihat)
   const handleDownload = async () => {
     setDownloading(true);
     try {
-      const { data, error } = await supabase
-        .from("presensi")
-        .select("*")
-        .eq("user_id", profile.id)
-        .order("tanggal", { ascending: false })
-        .order("jenis", { ascending: true })
-        .limit(1000);
-      if (error) throw error;
-      if (!data || data.length === 0) {
+      if (riwayat.length === 0) {
         toast.error("Belum ada data untuk diunduh");
         return;
       }
-      await downloadPresensiPdf(profile, data);
+      await downloadPresensiPdf(profile, riwayat);
       toast.success("PDF berhasil dibuat");
     } catch (err) {
       console.error(err);
@@ -113,12 +109,17 @@ export default function RiwayatPresensi() {
     }
   };
 
-  const hariUnik = (fn) => new Set(riwayat.filter(fn).map((r) => r.tanggal)).size;
+  const kunciAda = daftarBulan(riwayat, (r) => r.tanggal);
+  const bulanTerpilih = bulan === undefined ? bulanAwal(kunciAda) : bulan;
+  const tampil =
+    bulanTerpilih === null ? riwayat : riwayat.filter((r) => kunciBulan(r.tanggal) === bulanTerpilih);
+
+  const hariUnik = (fn) => new Set(tampil.filter(fn).map((r) => r.tanggal)).size;
   const ringkasan = [
-    ["Hadir", hariUnik((r) => r.jenis === "masuk" && (r.status === "hadir" || r.status === "terlambat")), WARNA.hijau],
+    ["Hadir", hariUnik((r) => r.jenis === "masuk" && r.status === "hadir"), WARNA.hijau],
+    ["Terlambat", hariUnik((r) => r.jenis === "masuk" && r.status === "terlambat"), WARNA.ochre],
     ["Izin", hariUnik((r) => r.status === "izin"), WARNA.ochre],
-    ["Sakit", hariUnik((r) => r.status === "sakit"), WARNA.merah],
-    ["Menunggu", hariUnik((r) => r.status === "menunggu"), WARNA.biru],
+    ["Sakit", hariUnik((r) => r.status === "sakit"), WARNA.biru],
   ];
 
   return (
@@ -154,16 +155,17 @@ export default function RiwayatPresensi() {
             Riwayat presensi
           </h1>
           <p className="mt-1.5 text-[15px] text-[#0c2d48]/70 lg:mt-3 lg:text-base">
-            50 catatan terbaru. PDF memuat seluruh riwayat.
+            Catatan kehadiran per bulan. PDF memuat semua bulan.
           </p>
 
-          <dl className="mt-10 hidden max-w-sm grid-cols-4 divide-x divide-primary-100 rounded-2xl bg-white/80 py-4 shadow-kartu ring-1 ring-primary-100 backdrop-blur lg:grid">
+          <PemilihBulan nilai={bulanTerpilih} onUbah={setBulan} awal={kunciAda[kunciAda.length - 1]} />
+          <dl className="mt-4 grid max-w-sm grid-cols-4 divide-x divide-primary-100 rounded-2xl bg-white/80 py-4 shadow-kartu ring-1 ring-primary-100 backdrop-blur lg:mt-10">
             {ringkasan.map(([label, nilai, warna], i) => (
-              <div key={label} className={i === 0 ? "pl-5 pr-4" : "px-4"}>
-                <dd className="font-mono text-3xl font-semibold tabular-nums leading-none" style={{ color: warna }}>
+              <div key={label} className={i === 0 ? "pl-4 pr-3 lg:pl-5 lg:pr-4" : "px-3 lg:px-4"}>
+                <dd className="font-mono text-2xl font-semibold tabular-nums leading-none lg:text-3xl" style={{ color: warna }}>
                   {loading ? "-" : nilai}
                 </dd>
-                <dt className="mt-2 text-xs text-[#0c2d48]/65">{label}</dt>
+                <dt className="mt-2 text-[11px] text-[#0c2d48]/65 lg:text-xs">{label}</dt>
               </div>
             ))}
           </dl>
@@ -198,9 +200,13 @@ export default function RiwayatPresensi() {
                 Buat presensi manual
               </button>
             </div>
+          ) : tampil.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-primary-200 bg-white/70 px-6 py-10 text-center text-sm text-[#0c2d48]/70">
+              Belum ada presensi di <b>{labelBulan(bulanTerpilih)}</b>.
+            </div>
           ) : (
             <ul className="space-y-2.5">
-              {riwayat.map((item) => {
+              {tampil.map((item) => {
                 const { judul, chip, metode } = uraikan(item);
                 const t = pecahTanggal(item.tanggal);
                 return (

@@ -92,12 +92,12 @@ export default function LogbookKegiatan() {
   if (!profile) {
     return (
       <div
-        className="flex min-h-screen items-center justify-center bg-[#f3efe6]"
+        className="flex min-h-screen items-center justify-center bg-[#f0f9ff]"
         style={{ ...FONT, color: TINTA }}
       >
         <div className="text-center">
-          <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-[#2b4c7e] border-t-transparent" />
-          <p className="text-sm text-[#14213d]/65">Memuat data profil...</p>
+          <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-[#0369a1] border-t-transparent" />
+          <p className="text-sm text-[#0c2d48]/65">Memuat data profil...</p>
         </div>
       </div>
     );
@@ -131,7 +131,7 @@ export default function LogbookKegiatan() {
             <label htmlFor="uraian" className="text-sm font-semibold">
               Uraian kegiatan
             </label>
-            <span className="font-mono text-xs text-[#14213d]/50">
+            <span className="font-mono text-xs text-[#0c2d48]/50">
               {formData.uraian.length}/1000
             </span>
           </div>
@@ -152,25 +152,25 @@ export default function LogbookKegiatan() {
         <div>
           <span className="mb-1.5 block text-sm font-semibold">Bukti (opsional)</span>
           {formData.bukti_file ? (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#14213d]/15 bg-[#f3efe6] px-3.5 py-3">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#0c2d48]/15 bg-[#f0f9ff] px-3.5 py-3">
               <span className="flex min-w-0 items-center gap-2">
-                <Upload className="h-4 w-4 shrink-0 text-[#2b4c7e]" />
+                <Upload className="h-4 w-4 shrink-0 text-[#0369a1]" />
                 <span className="truncate text-sm">{formData.bukti_file.name}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setFormData({ ...formData, bukti_file: null })}
-                className="rounded p-1 text-[#14213d]/60 hover:bg-[#14213d]/10 hover:text-[#14213d]"
+                className="rounded p-1 text-[#0c2d48]/60 hover:bg-[#0c2d48]/10 hover:text-[#0c2d48]"
                 aria-label="Hapus file"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           ) : (
-            <label className="flex h-28 w-full cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#14213d]/30 bg-[#f3efe6]/50 transition-colors hover:bg-[#f3efe6]">
-              <Upload className="mb-1.5 h-6 w-6 text-[#2b4c7e]" strokeWidth={1.8} />
+            <label className="flex h-28 w-full cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#0c2d48]/30 bg-[#f0f9ff]/50 transition-colors hover:bg-[#f0f9ff]">
+              <Upload className="mb-1.5 h-6 w-6 text-[#0369a1]" strokeWidth={1.8} />
               <span className="text-sm">Pilih file</span>
-              <span className="mt-0.5 text-xs text-[#14213d]/55">
+              <span className="mt-0.5 text-xs text-[#0c2d48]/55">
                 JPG, PNG atau PDF, maksimal 5MB
               </span>
               <input
@@ -194,7 +194,7 @@ export default function LogbookKegiatan() {
           <button
             onClick={() => handleSubmit("draft")}
             disabled={loading}
-            className="flex h-12 items-center justify-center gap-2 rounded-lg border border-[#14213d]/25 bg-white text-sm font-semibold text-[#14213d] transition hover:bg-[#f3efe6] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-12 items-center justify-center gap-2 rounded-lg border border-[#0c2d48]/25 bg-white text-sm font-semibold text-[#0c2d48] transition hover:bg-[#f0f9ff] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
             Simpan draft
@@ -202,7 +202,7 @@ export default function LogbookKegiatan() {
           <button
             onClick={() => handleSubmit("tercatat")}
             disabled={loading}
-            className="flex h-12 items-center justify-center gap-2 rounded-lg bg-[#1d4ed8] text-sm font-semibold text-white transition hover:bg-[#1e40af] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-12 items-center justify-center gap-2 rounded-lg bg-[#0369a1] text-sm font-semibold text-white transition hover:bg-[#075985] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
