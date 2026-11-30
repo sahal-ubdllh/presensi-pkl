@@ -89,11 +89,24 @@ export default function DetailKegiatan() {
           <section>
             <h2 className="mb-2 text-sm font-semibold">Bukti kegiatan</h2>
             {adalahGambar ? (
-              linkGambar && <img
-                src={linkGambar}
-                alt="Bukti kegiatan"
-                className="w-full rounded-xl border border-[#0c2d48]/15"
-              />
+              linkGambar && (
+                <button
+                  type="button"
+                  onClick={() => bukaBukti("bukti-kegiatan", kegiatan.bukti_file).catch(() => toast.error("Gagal membuka file"))}
+                  className="group relative block w-full overflow-hidden rounded-2xl border border-primary-100 bg-primary-50/60 shadow-kartu"
+                  aria-label="Buka gambar ukuran penuh"
+                >
+                  <img
+                    src={linkGambar}
+                    alt="Bukti kegiatan"
+                    className="mx-auto max-h-[340px] w-full object-contain"
+                  />
+                  <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-full bg-[#0c2d48]/75 px-3 py-1.5 text-xs font-semibold text-white opacity-90 backdrop-blur transition group-hover:opacity-100">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Buka ukuran penuh
+                  </span>
+                </button>
+              )
             ) : (
               <button
                 type="button"

@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import PageShell, { RingkasanAngka } from "../components/PageShell";
 import { INPUT_CLS } from "../utils/tema";
+import  AvatarUser  from "../components/AvatarUser";
 import { teksPeriode, tahunArsip } from "../utils/periode";
 
 export function LencanaStatus({ status }) {
@@ -180,9 +181,7 @@ export default function ArsipPeserta() {
                   onClick={() => navigate(`/arsip-peserta/${p.id}`)}
                   className="flex w-full items-center gap-3 rounded-2xl border border-primary-100 bg-white px-4 py-3.5 text-left shadow-kartu transition hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-100 to-primary-200 text-sm font-bold text-primary-800">
-                    {p.nama_lengkap?.charAt(0)?.toUpperCase() || "U"}
-                  </span>
+                  <AvatarUser nama={p.nama_lengkap} foto={p.foto_profil} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{p.nama_lengkap}</p>
                     <p className="truncate text-xs text-[#0c2d48]/60">

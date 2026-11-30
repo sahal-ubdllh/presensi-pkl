@@ -1,4 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
+import AvatarUser from "../components/AvatarUser";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
@@ -41,9 +42,8 @@ export default function StatistikPeserta() {
         fetchAll(() =>
           supabase
             .from("users")
-            .select("id, nama_lengkap, asal_instansi, jenis_peserta")
+            .select("id, nama_lengkap, asal_instansi, jenis_peserta, foto_profil")
             .eq("role", "peserta")
-            .neq("status_akun", "selesai")
             .order("nama_lengkap"),
         ),
         // Seluruh riwayat sampai akhir bulan: dibutuhkan untuk mengetahui presensi pertama tiap peserta
@@ -206,11 +206,14 @@ export default function StatistikPeserta() {
                         className="rounded-2xl border border-primary-100 bg-white shadow-kartu p-4 sm:p-5"
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <AvatarUser nama={p.nama_lengkap} foto={p.foto_profil} />
+                            <div className="min-w-0">
                             <p className="truncate text-sm font-semibold">{p.nama_lengkap || "-"}</p>
                             <p className="mt-0.5 truncate text-xs text-[#0c2d48]/60">
                               {[p.jenis_peserta, p.asal_instansi].filter(Boolean).join(" · ") || "-"}
                             </p>
+                            </div>
                           </div>
                           {p.belumMulai ? (
                             <span className="shrink-0 whitespace-nowrap rounded-full bg-[#0c2d48]/[0.07] px-2.5 py-1 text-[11px] font-semibold text-[#0c2d48]/60">

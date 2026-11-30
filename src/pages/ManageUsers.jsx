@@ -16,6 +16,7 @@ import { supabase } from "../lib/supabase";
 import { callAdminUsers } from "../lib/adminUsers";
 import { teksPeriode, hariIniWIB } from "../utils/periode";
 import toast from "react-hot-toast";
+import AvatarUser from "../components/AvatarUser";
 import PageShell, { RingkasanAngka } from "../components/PageShell";
 import { FONT, TINTA, WARNA, INPUT_CLS } from "../utils/tema";
 
@@ -174,7 +175,9 @@ export default function ManageUsers() {
     if (
       !window.confirm(
         `Nonaktifkan ${user.nama_lengkap || user.email}?\n\nAkun ini tidak bisa login lagi.${
-          peserta ? " Data presensi dan kegiatannya tetap tersimpan di Arsip peserta" : ""
+          peserta
+            ? " Data presensi dan kegiatannya tetap tersimpan di Arsip peserta"
+            : ""
         }, dan akun bisa diaktifkan kembali kapan saja.`,
       )
     )
@@ -184,7 +187,11 @@ export default function ManageUsers() {
       // Akun diblokir login dan ditandai selesai; email dan datanya tidak diubah
       await callAdminUsers({ action: "deactivate", id: user.id });
 
-      toast.success(peserta ? "Peserta dinonaktifkan dan dipindah ke Arsip" : "Akun dinonaktifkan");
+      toast.success(
+        peserta
+          ? "Peserta dinonaktifkan dan dipindah ke Arsip"
+          : "Akun dinonaktifkan",
+      );
       setUsers((daftar) => daftar.filter((u) => u.id !== user.id));
     } catch (err) {
       console.error(err);
@@ -194,7 +201,10 @@ export default function ManageUsers() {
 
   const bukaPeriode = (user) => {
     setPeriodeTarget(user);
-    setPeriodeForm({ mulai: user.periode_mulai || "", selesai: user.periode_selesai || "" });
+    setPeriodeForm({
+      mulai: user.periode_mulai || "",
+      selesai: user.periode_selesai || "",
+    });
   };
 
   const simpanPeriode = async (e) => {
@@ -210,7 +220,13 @@ export default function ManageUsers() {
       toast.success("Periode PKL disimpan");
       setUsers((daftar) =>
         daftar.map((u) =>
-          u.id === periodeTarget.id ? { ...u, periode_mulai: periodeForm.mulai, periode_selesai: periodeForm.selesai } : u,
+          u.id === periodeTarget.id
+            ? {
+                ...u,
+                periode_mulai: periodeForm.mulai,
+                periode_selesai: periodeForm.selesai,
+              }
+            : u,
         ),
       );
       setPeriodeTarget(null);
@@ -262,7 +278,10 @@ export default function ManageUsers() {
         deskripsi="Tambah akun, atur periode PKL, dan nonaktifkan akun. Peserta yang sudah selesai ada di Arsip."
         samping={
           <>
-            <RingkasanAngka data={[[`${peranTab} aktif`, users.length]]} memuat={loading} />
+            <RingkasanAngka
+              data={[[`${peranTab} aktif`, users.length]]}
+              memuat={loading}
+            />
             <button
               onClick={() => navigate("/arsip-peserta")}
               className="mt-6 hidden items-center gap-1.5 text-sm font-semibold text-primary-700 hover:underline lg:inline-flex"
@@ -319,21 +338,34 @@ export default function ManageUsers() {
           ) : (
             <ul className="space-y-2.5">
               {filteredUsers.map((user) => (
-                <li key={user.id} className="flex items-center gap-3 rounded-2xl border border-primary-100 bg-white px-4 py-3.5 shadow-kartu">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-100 to-primary-200 text-sm font-bold text-primary-800">
-                    {user.nama_lengkap?.charAt(0)?.toUpperCase() || "U"}
-                  </span>
+                <li
+                  key={user.id}
+                  className="flex items-center gap-3 rounded-2xl border border-primary-100 bg-white px-4 py-3.5 shadow-kartu"
+                >
+                  <AvatarUser
+                    nama={user.nama_lengkap}
+                    foto={user.foto_profil}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-semibold">{user.nama_lengkap}</p>
+                      <p className="truncate text-sm font-semibold">
+                        {user.nama_lengkap}
+                      </p>
                       {user.role === "pembimbing" && (
-                        <ShieldCheck size={14} className="shrink-0 text-primary-600" />
+                        <ShieldCheck
+                          size={14}
+                          className="shrink-0 text-primary-600"
+                        />
                       )}
                     </div>
-                    <p className="truncate text-xs text-[#0c2d48]/60">{user.email}</p>
+                    <p className="truncate text-xs text-[#0c2d48]/60">
+                      {user.email}
+                    </p>
                     {(user.jenis_peserta || user.asal_instansi) && (
                       <p className="mt-0.5 truncate text-[11px] text-[#0c2d48]/45">
-                        {[user.jenis_peserta, user.asal_instansi].filter(Boolean).join(" · ")}
+                        {[user.jenis_peserta, user.asal_instansi]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
                     )}
                     {user.role === "peserta" && (
@@ -383,7 +415,11 @@ export default function ManageUsers() {
       {resetTarget && (
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
           <div className={panelCls}>
-            <button onClick={tutupReset} className={tutupCls} aria-label="Tutup">
+            <button
+              onClick={tutupReset}
+              className={tutupCls}
+              aria-label="Tutup"
+            >
               <X className="h-5 w-5" />
             </button>
             <h2 className="text-lg font-bold tracking-tight">Reset password</h2>
@@ -399,8 +435,9 @@ export default function ManageUsers() {
                   className="rounded-lg p-3 text-sm leading-relaxed"
                   style={{ color: WARNA.hijau, backgroundColor: "#dcfce7" }}
                 >
-                  Password berhasil diubah. Berikan password ini kepada pengguna, lalu minta
-                  mereka menyimpannya. Password tidak akan ditampilkan lagi.
+                  Password berhasil diubah. Berikan password ini kepada
+                  pengguna, lalu minta mereka menyimpannya. Password tidak akan
+                  ditampilkan lagi.
                 </p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 rounded-lg bg-[#f0f9ff] px-4 py-3 font-mono text-base tracking-wide">
@@ -451,7 +488,8 @@ export default function ManageUsers() {
                     </button>
                   </div>
                   <p className="mt-1.5 text-xs text-[#0c2d48]/55">
-                    Minimal 6 karakter. Pengguna yang sedang login tidak otomatis keluar.
+                    Minimal 6 karakter. Pengguna yang sedang login tidak
+                    otomatis keluar.
                   </p>
                 </div>
                 <button
@@ -471,39 +509,57 @@ export default function ManageUsers() {
       {periodeTarget && (
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
           <div className={panelCls}>
-            <button onClick={() => setPeriodeTarget(null)} className={tutupCls} aria-label="Tutup">
+            <button
+              onClick={() => setPeriodeTarget(null)}
+              className={tutupCls}
+              aria-label="Tutup"
+            >
               <X className="h-5 w-5" />
             </button>
             <h2 className="text-lg font-bold tracking-tight">Periode PKL</h2>
-            <p className="mb-5 mt-1 text-sm text-[#0c2d48]/65">{periodeTarget.nama_lengkap}</p>
+            <p className="mb-5 mt-1 text-sm text-[#0c2d48]/65">
+              {periodeTarget.nama_lengkap}
+            </p>
             <form onSubmit={simpanPeriode} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="p-mulai" className={labelCls}>Mulai</label>
+                  <label htmlFor="p-mulai" className={labelCls}>
+                    Mulai
+                  </label>
                   <input
                     id="p-mulai"
                     required
                     type="date"
                     value={periodeForm.mulai}
-                    onChange={(e) => setPeriodeForm({ ...periodeForm, mulai: e.target.value })}
+                    onChange={(e) =>
+                      setPeriodeForm({ ...periodeForm, mulai: e.target.value })
+                    }
                     className={`${INPUT_CLS} h-11`}
                   />
                 </div>
                 <div>
-                  <label htmlFor="p-selesai" className={labelCls}>Selesai</label>
+                  <label htmlFor="p-selesai" className={labelCls}>
+                    Selesai
+                  </label>
                   <input
                     id="p-selesai"
                     required
                     type="date"
                     min={periodeForm.mulai || undefined}
                     value={periodeForm.selesai}
-                    onChange={(e) => setPeriodeForm({ ...periodeForm, selesai: e.target.value })}
+                    onChange={(e) =>
+                      setPeriodeForm({
+                        ...periodeForm,
+                        selesai: e.target.value,
+                      })
+                    }
                     className={`${INPUT_CLS} h-11`}
                   />
                 </div>
               </div>
               <p className="text-xs text-[#0c2d48]/60">
-                Memperpanjang PKL? Ubah tanggal selesai di sini sebelum tanggalnya lewat, supaya akun tidak dinonaktifkan otomatis.
+                Memperpanjang PKL? Ubah tanggal selesai di sini sebelum
+                tanggalnya lewat, supaya akun tidak dinonaktifkan otomatis.
               </p>
               <button
                 type="submit"
@@ -521,55 +577,76 @@ export default function ManageUsers() {
       {showModal && (
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
           <div className={panelCls}>
-            <button onClick={() => setShowModal(false)} className={tutupCls} aria-label="Tutup">
+            <button
+              onClick={() => setShowModal(false)}
+              className={tutupCls}
+              aria-label="Tutup"
+            >
               <X className="h-5 w-5" />
             </button>
             <h2 className="mb-5 text-lg font-bold tracking-tight">
-              Tambah {activeTab === "peserta" ? "peserta baru" : "pembimbing baru"}
+              Tambah{" "}
+              {activeTab === "peserta" ? "peserta baru" : "pembimbing baru"}
             </h2>
 
             <form onSubmit={handleAddUser} className="space-y-4">
               <div>
-                <label htmlFor="u-email" className={labelCls}>Email</label>
+                <label htmlFor="u-email" className={labelCls}>
+                  Email
+                </label>
                 <input
                   id="u-email"
                   required
                   type="email"
                   value={newUser.email}
-                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, email: e.target.value })
+                  }
                   className={`${INPUT_CLS} h-11`}
                 />
               </div>
               <div>
-                <label htmlFor="u-pw" className={labelCls}>Password default</label>
+                <label htmlFor="u-pw" className={labelCls}>
+                  Password default
+                </label>
                 <input
                   id="u-pw"
                   required
                   type="text"
                   value={newUser.password}
-                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, password: e.target.value })
+                  }
                   className={`${INPUT_CLS} h-11`}
                   placeholder="Min. 6 karakter"
                 />
               </div>
               <div>
-                <label htmlFor="u-nama" className={labelCls}>Nama lengkap</label>
+                <label htmlFor="u-nama" className={labelCls}>
+                  Nama lengkap
+                </label>
                 <input
                   id="u-nama"
                   required
                   type="text"
                   value={newUser.nama_lengkap}
-                  onChange={(e) => setNewUser({ ...newUser, nama_lengkap: e.target.value })}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, nama_lengkap: e.target.value })
+                  }
                   className={`${INPUT_CLS} h-11`}
                 />
               </div>
 
               <div>
-                <label htmlFor="u-role" className={labelCls}>Role akun</label>
+                <label htmlFor="u-role" className={labelCls}>
+                  Role akun
+                </label>
                 <select
                   id="u-role"
                   value={newUser.role}
-                  onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, role: e.target.value })
+                  }
                   className={`${INPUT_CLS} h-11`}
                 >
                   <option value="peserta">Peserta PKL</option>
@@ -582,11 +659,18 @@ export default function ManageUsers() {
               {newUser.role === "peserta" && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="u-jenis" className={labelCls}>Jenis</label>
+                    <label htmlFor="u-jenis" className={labelCls}>
+                      Jenis
+                    </label>
                     <select
                       id="u-jenis"
                       value={newUser.jenis_peserta}
-                      onChange={(e) => setNewUser({ ...newUser, jenis_peserta: e.target.value })}
+                      onChange={(e) =>
+                        setNewUser({
+                          ...newUser,
+                          jenis_peserta: e.target.value,
+                        })
+                      }
                       className={`${INPUT_CLS} h-11`}
                     >
                       <option value="Mahasiswa">Mahasiswa (D3/S1)</option>
@@ -594,41 +678,63 @@ export default function ManageUsers() {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="u-inst" className={labelCls}>Instansi</label>
+                    <label htmlFor="u-inst" className={labelCls}>
+                      Instansi
+                    </label>
                     <input
                       id="u-inst"
                       required
                       type="text"
                       value={newUser.asal_instansi}
-                      onChange={(e) => setNewUser({ ...newUser, asal_instansi: e.target.value })}
+                      onChange={(e) =>
+                        setNewUser({
+                          ...newUser,
+                          asal_instansi: e.target.value,
+                        })
+                      }
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
                   <div>
-                    <label htmlFor="u-mulai" className={labelCls}>Mulai PKL</label>
+                    <label htmlFor="u-mulai" className={labelCls}>
+                      Mulai PKL
+                    </label>
                     <input
                       id="u-mulai"
                       required
                       type="date"
                       value={newUser.periode_mulai}
-                      onChange={(e) => setNewUser({ ...newUser, periode_mulai: e.target.value })}
+                      onChange={(e) =>
+                        setNewUser({
+                          ...newUser,
+                          periode_mulai: e.target.value,
+                        })
+                      }
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
                   <div>
-                    <label htmlFor="u-selesai" className={labelCls}>Selesai PKL</label>
+                    <label htmlFor="u-selesai" className={labelCls}>
+                      Selesai PKL
+                    </label>
                     <input
                       id="u-selesai"
                       required
                       type="date"
                       min={newUser.periode_mulai || undefined}
                       value={newUser.periode_selesai}
-                      onChange={(e) => setNewUser({ ...newUser, periode_selesai: e.target.value })}
+                      onChange={(e) =>
+                        setNewUser({
+                          ...newUser,
+                          periode_selesai: e.target.value,
+                        })
+                      }
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
                   <p className="col-span-2 -mt-1 text-xs text-[#0c2d48]/60">
-                    Akun otomatis nonaktif sehari setelah tanggal selesai. Datanya tetap ada di Arsip.
+                    Akun otomatis nonaktif sehari setelah tanggal selesai.
+                    Datanya tetap ada di Arsip.
                   </p>
                 </div>
               )}
