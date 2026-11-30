@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { FileText, ExternalLink } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { buatLinkBukti, bukaBukti } from "../lib/buktiFile";
 import { formatDate } from "../utils/dateUtils";
 import PageShell from "../components/PageShell";
 import { FONT, TINTA } from "../utils/tema";
@@ -12,6 +13,7 @@ export default function DetailKegiatan() {
   const navigate = useNavigate();
   const [kegiatan, setKegiatan] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [linkGambar, setLinkGambar] = useState(null);
 
   useEffect(() => {
     const fetchDetail = async () => {
@@ -33,6 +35,12 @@ export default function DetailKegiatan() {
 
     fetchDetail();
   }, [id]);
+
+  const adalahGambar = /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(kegiatan?.bukti_file || "");
+  useEffect(() => {
+    if (!kegiatan?.bukti_file || !adalahGambar) return;
+    buatLinkBukti("bukti-kegiatan", kegiatan.bukti_file).then(setLinkGambar).catch(() => setLinkGambar(null));
+  }, [kegiatan?.bukti_file, adalahGambar]);
 
   if (loading || !kegiatan) {
     return (
@@ -80,23 +88,22 @@ export default function DetailKegiatan() {
         {kegiatan.bukti_file && (
           <section>
             <h2 className="mb-2 text-sm font-semibold">Bukti kegiatan</h2>
-            {kegiatan.bukti_file.match(/\.(jpg|jpeg|png|gif)$/i) ? (
-              <img
-                src={kegiatan.bukti_file}
+            {adalahGambar ? (
+              linkGambar && <img
+                src={linkGambar}
                 alt="Bukti kegiatan"
                 className="w-full rounded-xl border border-[#0c2d48]/15"
               />
             ) : (
-              <a
-                href={kegiatan.bukti_file}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 rounded-xl border border-[#0c2d48]/15 bg-white p-4 transition-colors hover:bg-[#f0f9ff]"
+              <button
+                type="button"
+                onClick={() => bukaBukti("bukti-kegiatan", kegiatan.bukti_file).catch(() => toast.error("Gagal membuka file"))}
+                className="flex w-full items-center gap-3 text-left rounded-xl border border-[#0c2d48]/15 bg-white p-4 transition-colors hover:bg-[#f0f9ff]"
               >
                 <FileText className="h-5 w-5 text-[#0369a1]" />
                 <span className="flex-1 truncate text-sm">Lihat file</span>
                 <ExternalLink className="h-4 w-4 text-[#0c2d48]/40" />
-              </a>
+              </button>
             )}
           </section>
         )}
