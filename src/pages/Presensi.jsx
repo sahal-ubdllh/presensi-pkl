@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { hitungJarak } from "../utils/distanceUtils";
 import { getTodayString } from "../utils/dateUtils";
+import { akhirPekanWIB, PESAN_AKHIR_PEKAN } from "../utils/hariKerja";
 import toast from "react-hot-toast";
 import L from "leaflet";
 import PageShell from "../components/PageShell";
@@ -145,6 +146,11 @@ export default function Presensi() {
     // Guard clause
     if (!profile) {
       toast.error("Profile belum ter-load. Silakan refresh.");
+      return;
+    }
+
+    if (akhirPekanWIB()) {
+      toast.error(PESAN_AKHIR_PEKAN);
       return;
     }
 

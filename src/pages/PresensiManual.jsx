@@ -12,6 +12,7 @@ import {
   Thermometer,
 } from "lucide-react";
 import { format } from "date-fns";
+import { akhirPekanWIB, PESAN_AKHIR_PEKAN } from "../utils/hariKerja";
 import { id as localeId } from "date-fns/locale";
 import "@fontsource-variable/public-sans";
 import { supabase } from "../lib/supabase";
@@ -85,6 +86,10 @@ export default function PresensiManual() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (akhirPekanWIB()) {
+      toast.error(PESAN_AKHIR_PEKAN);
+      return;
+    }
 
     if (!formData.alasan.trim()) {
       toast.error(`${jenis.alasanLabel} wajib diisi`);
