@@ -1,3 +1,4 @@
+import HakCipta from "../components/HakCipta";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Download, Plus } from "lucide-react";
@@ -178,9 +179,7 @@ export default function RiwayatPresensi() {
           </button>
         </div>
 
-        <p className="hidden text-xs text-[#0c2d48]/55 lg:block">
-          &copy; {new Date().getFullYear()} Dinas Sosial Kabupaten Majalengka
-        </p>
+        <HakCipta className="hidden lg:block" />
       </aside>
 
       <main className="lg:min-h-screen lg:bg-white lg:px-16 lg:py-12">

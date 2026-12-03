@@ -1,3 +1,4 @@
+import HakCipta from "../components/HakCipta";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -198,9 +199,7 @@ export default function PresensiManual() {
           </ol>
         </div>
 
-        <p className="hidden text-xs text-[#0c2d48]/55 lg:block">
-          &copy; {new Date().getFullYear()} Dinas Sosial Kabupaten Majalengka
-        </p>
+        <HakCipta className="hidden lg:block" />
       </aside>
 
       {/* Sisi formulir */}

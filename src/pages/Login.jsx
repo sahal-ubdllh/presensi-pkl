@@ -1,3 +1,4 @@
+import HakCipta from "../components/HakCipta";
 import { MEREK } from "../utils/merek";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
@@ -124,9 +125,7 @@ export default function Login() {
           </ol>
         </div>
 
-        <p className="hidden text-xs text-[#0c2d48]/55 lg:block">
-          &copy; {new Date().getFullYear()} Dinas Sosial Kabupaten Majalengka
-        </p>
+        <HakCipta className="hidden lg:block" />
       </aside>
 
       {/* ── Sisi formulir ── */}
@@ -244,6 +243,7 @@ export default function Login() {
               Hubungi admin
             </button>
           </p>
+          <HakCipta className="mt-8 text-center lg:hidden" />
         </div>
       </main>
 

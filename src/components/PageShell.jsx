@@ -1,3 +1,4 @@
+import HakCipta from "./HakCipta";
 import { ArrowLeft } from "lucide-react";
 import { FONT, LATAR_KONTUR, TINTA, PITA_LOGO } from "../utils/tema";
 
@@ -57,9 +58,7 @@ export default function PageShell({
           {samping}
         </div>
 
-        <p className="hidden text-xs text-[#0c2d48]/55 lg:block">
-          &copy; {new Date().getFullYear()} Dinas Sosial Kabupaten Majalengka
-        </p>
+        <HakCipta className="hidden lg:block" />
       </aside>
 
       <main
@@ -69,6 +68,7 @@ export default function PageShell({
       >
         <div className={`mx-auto mt-6 w-full max-w-xl px-5 pb-16 sm:px-8 lg:mt-0 ${lebar} lg:px-0 lg:pb-0`}>
           {children}
+          <HakCipta className="mt-10 text-center lg:hidden" />
         </div>
       </main>
     </div>
