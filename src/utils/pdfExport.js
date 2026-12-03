@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import logoUrl from "../assets/logo-dinsos.png";
 import { MEREK } from "./merek";
+import { siapkanBukti } from "./buktiPdf";
 
 // Font bawaan PDF hanya mendukung karakter Latin. Ganti tanda baca "pintar" dan
 // buang emoji/karakter lain supaya teks tidak berubah menjadi simbol aneh.
@@ -255,8 +256,74 @@ const rangkumPeriode = (kunciList) =>
     ? labelBulan(kunciList[0])
     : `${labelBulan(kunciList[0])} - ${labelBulan(kunciList[kunciList.length - 1])}`;
 
+
+// Lampiran bukti: kisi 3 kolom, gambar kecil + keterangan. Dokumen non-gambar
+// hanya dicantumkan namanya.
+function lampiranBukti(doc, judul, { daftar, dilewati }) {
+  if (daftar.length === 0) return;
+  const KOLOM = 3;
+  const GAP = 4;
+  const LEB = (LEBAR - GAP * (KOLOM - 1)) / KOLOM; // sekitar 54 mm
+  const TINGGI_GBR = 40;
+  const TINGGI_SEL = TINGGI_GBR + 13;
+  const Y0 = 36;
+  const YMAKS = 278;
+  let y = Y0;
+  const halaman = () => {
+    doc.addPage();
+    doc.setTextColor(0, 0, 0);
+    doc.setFont(FONT, "bold");
+    doc.setFontSize(UKURAN);
+    doc.text(judul.toUpperCase(), TENGAH, 26, { align: "center" });
+    y = Y0;
+  };
+  halaman();
+  daftar.forEach((b, i) => {
+    const kol = i % KOLOM;
+    if (kol === 0 && i > 0) y += TINGGI_SEL;
+    if (y + TINGGI_SEL > YMAKS) halaman();
+    const x = MARGIN + kol * (LEB + GAP);
+    doc.setDrawColor(170, 170, 170);
+    doc.setLineWidth(0.2);
+    doc.rect(x, y, LEB, TINGGI_GBR);
+    if (b.gambar) {
+      const rasio = Math.min(LEB / b.gambar.w, TINGGI_GBR / b.gambar.h);
+      const w = b.gambar.w * rasio;
+      const h = b.gambar.h * rasio;
+      try {
+        doc.addImage(b.gambar.data, "JPEG", x + (LEB - w) / 2, y + (TINGGI_GBR - h) / 2, w, h, undefined, "FAST");
+      } catch {
+        /* lewati gambar yang tidak terbaca */
+      }
+    } else {
+      doc.setFont(FONT, "italic");
+      doc.setFontSize(9);
+      doc.setTextColor(90, 90, 90);
+      doc.text(doc.splitTextToSize(b.nama ? `Dokumen: ${clean(b.nama)}` : "Bukti tidak tersedia", LEB - 4), x + 2, y + 6);
+    }
+    doc.setTextColor(0, 0, 0);
+    doc.setFont(FONT, "bold");
+    doc.setFontSize(9);
+    doc.text(tgl(b.tanggal), x, y + TINGGI_GBR + 4.5);
+    doc.setFont(FONT, "normal");
+    doc.text(doc.splitTextToSize(clean(b.keterangan) || "-", LEB).slice(0, 2), x, y + TINGGI_GBR + 8.5);
+  });
+  if (dilewati > 0) {
+    doc.setFont(FONT, "italic");
+    doc.setFontSize(9);
+    doc.setTextColor(90, 90, 90);
+    doc.text(
+      `${dilewati} bukti lainnya tidak disertakan (batas per PDF). Lihat di aplikasi atau unduh per bulan.`,
+      MARGIN,
+      YMAKS + 3,
+    );
+  }
+  doc.setFontSize(UKURAN);
+  doc.setTextColor(0, 0, 0);
+}
+
 // ---------------- Presensi ----------------
-export async function buildPresensiPdf(profile, rows) {
+export async function buildPresensiPdf(profile, rows, opsi = {}) {
   const { doc, autoTable, logo } = await newDoc();
   const bulanBulan = kelompokkan(rows, (r) => r.tanggal);
   const hariUnik = (rs, fn) => new Set(rs.filter(fn).map((r) => r.tanggal)).size;
@@ -300,17 +367,28 @@ export async function buildPresensiPdf(profile, rows) {
     });
   });
   if (bulanBulan.length === 0) doc.text("Belum ada data presensi.", MARGIN, startY + 4);
+  if (opsi.bukti) {
+    const items = rows
+      .filter((r) => r.bukti_file)
+      .map((r) => ({
+        bucket: "bukti-presensi",
+        file: r.bukti_file,
+        tanggal: r.tanggal,
+        keterangan: `${labelPresensi(r)}${r.alasan ? ` - ${r.alasan}` : ""}`,
+      }));
+    lampiranBukti(doc, "Lampiran Bukti Presensi", await siapkanBukti(items, opsi.onProgress));
+  }
   footer(doc);
   return doc;
 }
 
-export async function downloadPresensiPdf(profile, rows) {
-  const doc = await buildPresensiPdf(profile, rows);
+export async function downloadPresensiPdf(profile, rows, opsi) {
+  const doc = await buildPresensiPdf(profile, rows, opsi);
   doc.save(`riwayat-presensi_${safeName(profile?.nama_lengkap)}_${format(new Date(), "yyyy-MM-dd")}.pdf`);
 }
 
 // ---------------- Kegiatan ----------------
-export async function buildKegiatanPdf(profile, rows) {
+export async function buildKegiatanPdf(profile, rows, opsi = {}) {
   const { doc, autoTable, logo } = await newDoc();
   const ambilTgl = (r) => r.tanggal || r.created_at;
   const bulanBulan = kelompokkan(rows, ambilTgl);
@@ -345,11 +423,22 @@ export async function buildKegiatanPdf(profile, rows) {
     });
   });
   if (bulanBulan.length === 0) doc.text("Belum ada data kegiatan.", MARGIN, startY + 4);
+  if (opsi.bukti) {
+    const items = rows
+      .filter((r) => r.bukti_file)
+      .map((r) => ({
+        bucket: "bukti-kegiatan",
+        file: r.bukti_file,
+        tanggal: ambilTgl(r),
+        keterangan: clean(r.judul) || clean(r.uraian),
+      }));
+    lampiranBukti(doc, "Lampiran Bukti Kegiatan", await siapkanBukti(items, opsi.onProgress));
+  }
   footer(doc);
   return doc;
 }
 
-export async function downloadKegiatanPdf(profile, rows) {
-  const doc = await buildKegiatanPdf(profile, rows);
+export async function downloadKegiatanPdf(profile, rows, opsi) {
+  const doc = await buildKegiatanPdf(profile, rows, opsi);
   doc.save(`riwayat-kegiatan_${safeName(profile?.nama_lengkap)}_${format(new Date(), "yyyy-MM-dd")}.pdf`);
 }

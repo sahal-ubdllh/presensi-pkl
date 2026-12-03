@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { downloadKegiatanPdf } from "../utils/pdfExport";
 import PageShell, { RingkasanAngka } from "../components/PageShell";
+import OpsiBuktiPdf, { teksUnduh } from "../components/OpsiBuktiPdf";
 import toast from "react-hot-toast";
 
 export default function RiwayatKegiatan() {
@@ -15,6 +16,8 @@ export default function RiwayatKegiatan() {
   const [kegiatan, setKegiatan] = useState([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [sertakan, setSertakan] = useState(false);
+  const [kemajuan, setKemajuan] = useState(null);
   const [bulan, setBulan] = useState(undefined); // undefined = belum dipilih (otomatis), null = semua bulan
 
   useEffect(() => {
@@ -42,13 +45,14 @@ export default function RiwayatKegiatan() {
   const handleDownload = async () => {
     setDownloading(true);
     try {
-      await downloadKegiatanPdf(profile, kegiatan);
+      await downloadKegiatanPdf(profile, kegiatan, { bukti: sertakan, onProgress: (a, b) => setKemajuan([a, b]) });
       toast.success("PDF berhasil dibuat");
     } catch (err) {
       console.error(err);
       toast.error(err.message || "Gagal membuat PDF");
     } finally {
       setDownloading(false);
+      setKemajuan(null);
     }
   };
 
@@ -73,14 +77,17 @@ export default function RiwayatKegiatan() {
     <PageShell
       onBack={() => navigate(-1)}
       aksi={
+        <div className="flex items-center gap-3">
+        <OpsiBuktiPdf nilai={sertakan} onUbah={setSertakan} disabled={downloading} className="hidden sm:flex" />
         <button
           onClick={handleDownload}
           disabled={downloading || loading || kegiatan.length === 0}
           className="flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_16px_rgba(3,105,161,0.28)] transition hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download className="h-4 w-4" />
-          {downloading ? "Menyiapkan..." : "Unduh PDF"}
+          {teksUnduh(downloading, kemajuan)}
         </button>
+        </div>
       }
       judul="Riwayat kegiatan"
       deskripsi="Kegiatan yang sudah Anda catat. PDF memuat semua bulan untuk ditandatangani pembimbing."

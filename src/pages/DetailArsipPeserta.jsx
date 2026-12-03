@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Download, RotateCcw, X } from "lucide-react";
+import OpsiBuktiPdf, { teksUnduh } from "../components/OpsiBuktiPdf";
 import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
@@ -50,6 +51,8 @@ export default function DetailArsipPeserta() {
   const [tab, setTab] = useState("presensi");
   const [bulan, setBulan] = useState(undefined);
   const [mengunduh, setMengunduh] = useState(false);
+  const [sertakan, setSertakan] = useState(false);
+  const [kemajuan, setKemajuan] = useState(null);
   const [aktifkan, setAktifkan] = useState(null); // { selesai: "yyyy-mm-dd" }
   const [menyimpan, setMenyimpan] = useState(false);
 
@@ -97,17 +100,19 @@ export default function DetailArsipPeserta() {
         ];
 
   const unduh = async () => {
+    const opsiPdf = { bukti: sertakan, onProgress: (a, b) => setKemajuan([a, b]) };
     setMengunduh(true);
     try {
       if (sumber.length === 0) { toast.error("Belum ada data untuk diunduh"); return; }
-      if (tab === "presensi") await downloadPresensiPdf(peserta, presensi);
-      else await downloadKegiatanPdf(peserta, kegiatan);
+      if (tab === "presensi") await downloadPresensiPdf(peserta, presensi, opsiPdf);
+      else await downloadKegiatanPdf(peserta, kegiatan, opsiPdf);
       toast.success("PDF berhasil dibuat");
     } catch (err) {
       console.error(err);
       toast.error(err.message || "Gagal membuat PDF");
     } finally {
       setMengunduh(false);
+      setKemajuan(null);
     }
   };
 
@@ -140,14 +145,17 @@ export default function DetailArsipPeserta() {
       <PageShell
         onBack={() => navigate("/arsip-peserta")}
         aksi={
+          <div className="flex items-center gap-3">
+          <OpsiBuktiPdf nilai={sertakan} onUbah={setSertakan} disabled={mengunduh} className="hidden sm:flex" />
           <button
             onClick={unduh}
             disabled={mengunduh || loading}
             className="flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_16px_rgba(3,105,161,0.28)] transition hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-4 w-4" />
-            {mengunduh ? "Menyiapkan..." : "Unduh PDF"}
+            {teksUnduh(mengunduh, kemajuan)}
           </button>
+          </div>
         }
         judul={peserta?.nama_lengkap || "Peserta"}
         deskripsi={peserta ? [peserta.jenis_peserta, peserta.asal_instansi].filter(Boolean).join(" · ") : ""}
