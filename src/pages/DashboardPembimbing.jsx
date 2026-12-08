@@ -2,7 +2,7 @@
 import AvatarUser from "../components/AvatarUser";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Megaphone, Paperclip } from "lucide-react";
+import { Megaphone, Paperclip, BarChart3, Archive, ChevronRight, Hourglass } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { getTodayString } from "../utils/dateUtils";
@@ -22,6 +22,7 @@ export default function DashboardPembimbing() {
   });
   const [recentActivities, setRecentActivities] = useState([]);
   const [pendingPresensi, setPendingPresensi] = useState([]);
+  const [segeraSelesai, setSegeraSelesai] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const loadDashboardData = useCallback(async () => {
@@ -30,7 +31,8 @@ export default function DashboardPembimbing() {
       const { count: totalPeserta } = await supabase
         .from("users")
         .select("*", { count: "exact", head: true })
-        .eq("role", "peserta");
+        .eq("role", "peserta")
+        .neq("status_akun", "selesai");
 
       // 2. Presensi Hari Ini
       const today = getTodayString();
@@ -68,6 +70,20 @@ export default function DashboardPembimbing() {
         }));
       }
 
+      // 3b. Peserta yang masa PKL-nya berakhir dalam 7 hari ke depan
+      const hariIni = getTodayString();
+      const batas = new Date(`${hariIni}T00:00:00`);
+      batas.setDate(batas.getDate() + 7);
+      const batasStr = `${batas.getFullYear()}-${String(batas.getMonth() + 1).padStart(2, "0")}-${String(batas.getDate()).padStart(2, "0")}`;
+      const { data: akanSelesai } = await supabase
+        .from("users")
+        .select("id, nama_lengkap, asal_instansi, periode_selesai")
+        .eq("role", "peserta")
+        .neq("status_akun", "selesai")
+        .gte("periode_selesai", hariIni)
+        .lte("periode_selesai", batasStr)
+        .order("periode_selesai");
+
       // 4. Total Pengumuman
       const { count: totalPengumuman } = await supabase
         .from("pengumuman")
@@ -103,6 +119,7 @@ export default function DashboardPembimbing() {
         totalPengumuman: totalPengumuman || 0,
       });
       setRecentActivities(activities || []);
+      setSegeraSelesai(akanSelesai || []);
       setPendingPresensi(pendingRows);
     } catch (err) {
       console.error(err);
@@ -232,6 +249,64 @@ export default function DashboardPembimbing() {
               ))}
             </dl>
           </section>
+
+          {/* Menu cepat */}
+          <section className="grid gap-3 sm:grid-cols-3">
+            {[
+              { ke: "/statistik-peserta", ikon: BarChart3, judul: "Statistik peserta", ket: "Kehadiran dan kegiatan tiap peserta", warna: "#0369a1", bg: "#e0f2fe" },
+              { ke: "/arsip-peserta", ikon: Archive, judul: "Arsip peserta", ket: "Riwayat peserta PKL per tahun", warna: "#a16207", bg: "#fef3c7" },
+              { ke: "/pengumuman", ikon: Megaphone, judul: "Pengumuman", ket: "Buat dan kelola pengumuman", warna: "#2e7d32", bg: "#dcfce7" },
+            ].map(({ ke, ikon: Ikon, judul, ket, warna, bg }) => (
+              <button
+                key={ke}
+                onClick={() => navigate(ke)}
+                className="group flex items-center gap-3.5 rounded-2xl border border-primary-100 bg-white p-4 text-left shadow-kartu transition hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: bg, color: warna }}>
+                  <Ikon className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{judul}</span>
+                  <span className="mt-0.5 block truncate text-xs text-[#0c2d48]/60">{ket}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#0c2d48]/30 transition group-hover:translate-x-0.5 group-hover:text-primary-700" />
+              </button>
+            ))}
+          </section>
+
+          {/* Masa PKL segera berakhir */}
+          {segeraSelesai.length > 0 && (
+            <section className="rounded-2xl border border-[#f5d58a] bg-[#fffbeb] p-4 sm:p-5">
+              <h2 className="flex items-center gap-2.5 text-sm font-semibold text-[#a16207]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#fef3c7]">
+                  <Hourglass className="h-4 w-4" />
+                </span>
+                Masa PKL segera berakhir
+                <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 font-mono text-xs">{segeraSelesai.length}</span>
+              </h2>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {segeraSelesai.map((p) => {
+                  const sisa = Math.round((new Date(`${p.periode_selesai}T00:00:00`) - new Date(`${getTodayString()}T00:00:00`)) / 86400000);
+                  return (
+                    <li key={p.id}>
+                      <button
+                        onClick={() => navigate(`/arsip-peserta/${p.id}`)}
+                        className="flex w-full items-center gap-3 rounded-xl bg-white px-3.5 py-2.5 text-left ring-1 ring-[#f5d58a]/60 transition hover:ring-[#e6b84d]"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{p.nama_lengkap}</span>
+                          <span className="block truncate text-xs text-[#0c2d48]/60">{p.asal_instansi || "-"}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-[#fef3c7] px-2.5 py-1 text-[11px] font-semibold text-[#a16207]">
+                          {sisa === 0 ? "Hari ini" : `${sisa} hari lagi`}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
             {/* Presensi manual menunggu persetujuan */}
