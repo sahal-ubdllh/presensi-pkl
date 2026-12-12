@@ -132,7 +132,7 @@ export default function DashboardAdmin() {
           </div>
         </header>
 
-        <div className="relative mx-auto -mt-10 max-w-6xl space-y-8 px-5 pb-28 sm:px-8">
+        <div className="relative mx-auto -mt-10 max-w-6xl space-y-8 px-5 pb-4 sm:px-8">
           <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-primary-600 to-primary-800 p-5 text-white shadow-[0_12px_28px_-12px_rgba(3,105,161,0.65)] sm:p-6 lg:flex lg:items-end lg:justify-between lg:gap-10">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/60">

@@ -2,7 +2,7 @@
 import AvatarUser from "../components/AvatarUser";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Megaphone, Paperclip, BarChart3, Archive, ChevronRight, Hourglass } from "lucide-react";
+import { Megaphone, Paperclip, BarChart3, Archive, ChevronRight, ChevronLeft, Hourglass } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { getTodayString } from "../utils/dateUtils";
@@ -10,6 +10,11 @@ import toast from "react-hot-toast";
 import { bukaBukti } from "../lib/buktiFile";
 import DashboardLayout from "../components/DashboardLayout";
 import { FONT, TINTA, WARNA, LATAR_KONTUR, PITA_LOGO, gayaChip } from "../utils/tema";
+
+// Jumlah pengajuan per halaman pada daftar presensi manual
+const PER_HALAMAN = 5;
+// Hanya pengajuan manual (presensi manual dan izin/sakit)
+const FILTER_MANUAL = "metode.eq.manual,kategori.in.(izin,sakit)";
 
 export default function DashboardPembimbing() {
   const { profile } = useAuth();
@@ -21,7 +26,12 @@ export default function DashboardPembimbing() {
     totalPengumuman: 0,
   });
   const [recentActivities, setRecentActivities] = useState([]);
-  const [pendingPresensi, setPendingPresensi] = useState([]);
+  // Daftar presensi manual: tab "menunggu" (antrean, terlama dulu) atau "diproses" (terbaru dulu)
+  const [tab, setTab] = useState("menunggu");
+  const [halaman, setHalaman] = useState(1);
+  const [daftarPresensi, setDaftarPresensi] = useState([]);
+  const [jumlahTab, setJumlahTab] = useState({ menunggu: 0, diproses: 0 });
+  const [memuatDaftar, setMemuatDaftar] = useState(false);
   const [segeraSelesai, setSegeraSelesai] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -43,32 +53,19 @@ export default function DashboardPembimbing() {
         .eq("jenis", "masuk")
         .in("status", ["hadir", "terlambat"]);
 
-      // 2b. Presensi manual yang menunggu persetujuan
-      const { data: presensiRows, error: presensiErr } = await supabase
-        .from("presensi")
-        .select("*")
-        .eq("status", "menunggu")
-        .order("tanggal", { ascending: false })
-        .limit(20);
-      if (presensiErr) {
-        console.error(presensiErr);
-        toast.error("Gagal memuat presensi manual: " + presensiErr.message);
-      }
-      let pendingRows = presensiRows || [];
-      const presensiIds = [...new Set(pendingRows.map((r) => r.user_id))];
-      if (presensiIds.length > 0) {
-        const { data: namaPresensi } = await supabase
-          .from("users")
-          .select("id, nama_lengkap, foto_profil")
-          .in("id", presensiIds);
-        const namaById = Object.fromEntries(
-          (namaPresensi || []).map((u) => [u.id, u]),
-        );
-        pendingRows = pendingRows.map((r) => ({
-          ...r,
-          users: namaById[r.user_id] || null,
-        }));
-      }
+      // 2b. Jumlah pengajuan manual: menunggu dan sudah diproses
+      const [{ count: nMenunggu }, { count: nDiproses }] = await Promise.all([
+        supabase
+          .from("presensi")
+          .select("*", { count: "exact", head: true })
+          .or(FILTER_MANUAL)
+          .eq("status", "menunggu"),
+        supabase
+          .from("presensi")
+          .select("*", { count: "exact", head: true })
+          .or(FILTER_MANUAL)
+          .neq("status", "menunggu"),
+      ]);
 
       // 3b. Peserta yang masa PKL-nya berakhir dalam 7 hari ke depan
       const hariIni = getTodayString();
@@ -120,7 +117,7 @@ export default function DashboardPembimbing() {
       });
       setRecentActivities(activities || []);
       setSegeraSelesai(akanSelesai || []);
-      setPendingPresensi(pendingRows);
+      setJumlahTab({ menunggu: nMenunggu || 0, diproses: nDiproses || 0 });
     } catch (err) {
       console.error(err);
       toast.error("Gagal memuat data dashboard");
@@ -129,10 +126,68 @@ export default function DashboardPembimbing() {
     }
   }, []);
 
+  // Memuat satu halaman daftar presensi manual sesuai tab
+  const muatDaftar = useCallback(async () => {
+    setMemuatDaftar(true);
+    try {
+      let q = supabase
+        .from("presensi")
+        .select("*", { count: "exact" })
+        .or(FILTER_MANUAL);
+      q =
+        tab === "menunggu"
+          ? q
+              .eq("status", "menunggu")
+              .order("tanggal", { ascending: true }) // antrean: terlama dulu
+              .order("jenis", { ascending: true })
+          : q
+              .neq("status", "menunggu")
+              .order("tanggal", { ascending: false }) // sudah diproses: terbaru dulu
+              .order("jenis", { ascending: false });
+      const dari = (halaman - 1) * PER_HALAMAN;
+      const { data, count, error } = await q.range(dari, dari + PER_HALAMAN - 1);
+      if (error) {
+        console.error(error);
+        toast.error("Gagal memuat presensi manual: " + error.message);
+        return;
+      }
+      // Halaman terakhir mendadak kosong (mis. semua sudah diproses): mundur satu halaman
+      if ((data || []).length === 0 && halaman > 1) {
+        setHalaman(halaman - 1);
+        return;
+      }
+      let rows = data || [];
+      const ids = [...new Set(rows.map((r) => r.user_id))];
+      if (ids.length > 0) {
+        const { data: nama } = await supabase
+          .from("users")
+          .select("id, nama_lengkap, foto_profil")
+          .in("id", ids);
+        const byId = Object.fromEntries((nama || []).map((u) => [u.id, u]));
+        rows = rows.map((r) => ({ ...r, users: byId[r.user_id] || null }));
+      }
+      setDaftarPresensi(rows);
+      setJumlahTab((j) => ({ ...j, [tab]: count ?? j[tab] }));
+    } finally {
+      setMemuatDaftar(false);
+    }
+  }, [tab, halaman]);
+
   useEffect(() => {
     if (!profile) return;
     loadDashboardData();
   }, [profile, loadDashboardData]);
+
+  useEffect(() => {
+    if (!profile) return;
+    muatDaftar();
+  }, [profile, muatDaftar]);
+
+  const gantiTab = (t) => {
+    if (t === tab) return;
+    setTab(t);
+    setHalaman(1);
+  };
 
   const handleReviewPresensi = async (id, isApproved, kategori) => {
     try {
@@ -157,6 +212,7 @@ export default function DashboardPembimbing() {
       toast.error(err.message || "Gagal memperbarui presensi");
     } finally {
       loadDashboardData();
+      muatDaftar();
     }
   };
 
@@ -182,7 +238,8 @@ export default function DashboardPembimbing() {
     year: "numeric",
   });
   // Daftar presensi menunggu dibatasi 20 baris
-  const jumlahPresensi = pendingPresensi.length >= 20 ? "20+" : pendingPresensi.length;
+  const jumlahPresensi = jumlahTab.menunggu;
+  const totalHalaman = Math.max(1, Math.ceil(jumlahTab[tab] / PER_HALAMAN));
 
   const ringkasan = [
     ["Peserta", stats.totalPeserta],
@@ -224,7 +281,7 @@ export default function DashboardPembimbing() {
           </div>
         </header>
 
-        <div className="relative mx-auto -mt-10 max-w-6xl space-y-8 px-5 pb-28 sm:px-8">
+        <div className="relative mx-auto -mt-10 max-w-6xl space-y-8 px-5 pb-6 sm:px-8">
           {/* Ringkasan */}
           <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-primary-600 to-primary-800 p-5 text-white shadow-[0_12px_28px_-12px_rgba(3,105,161,0.65)] sm:p-6 lg:flex lg:items-end lg:justify-between lg:gap-10">
             <div>
@@ -309,20 +366,54 @@ export default function DashboardPembimbing() {
           )}
 
           <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
-            {/* Presensi manual menunggu persetujuan */}
+            {/* Presensi manual: antrean menunggu + riwayat yang sudah diproses */}
             <section>
               <h2 className="mb-2.5 flex items-baseline gap-3 text-sm font-semibold">
                 <span className="font-mono text-xs tabular-nums text-[#0369a1]">01</span>
-                Presensi manual menunggu persetujuan
-                {pendingPresensi.length > 0 && (
-                  <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 font-mono text-xs text-[#0369a1]">{jumlahPresensi}</span>
-                )}
+                Presensi manual
               </h2>
-              {pendingPresensi.length === 0 ? (
-                <Kosong pesan="Tidak ada presensi manual yang menunggu." />
+
+              <div role="tablist" aria-label="Status presensi manual" className="mb-3 inline-flex rounded-xl bg-white p-1 shadow-kartu ring-1 ring-primary-100">
+                {[
+                  ["menunggu", "Menunggu"],
+                  ["diproses", "Sudah diproses"],
+                ].map(([k, label]) => (
+                  <button
+                    key={k}
+                    role="tab"
+                    aria-selected={tab === k}
+                    onClick={() => gantiTab(k)}
+                    className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
+                      tab === k ? "bg-[#0369a1] text-white" : "text-[#0c2d48]/70 hover:bg-primary-50"
+                    }`}
+                  >
+                    {label}
+                    <span
+                      className={`rounded-full px-1.5 font-mono text-xs ${
+                        tab === k ? "bg-white/20 text-white" : "bg-[#e0f2fe] text-[#0369a1]"
+                      }`}
+                    >
+                      {jumlahTab[k]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {tab === "menunggu" && jumlahTab.menunggu > 0 && (
+                <p className="mb-2 text-xs text-[#0c2d48]/60">Diurutkan dari pengajuan terlama (antrean).</p>
+              )}
+
+              {daftarPresensi.length === 0 && !memuatDaftar ? (
+                <Kosong
+                  pesan={
+                    tab === "menunggu"
+                      ? "Tidak ada presensi manual yang menunggu."
+                      : "Belum ada pengajuan yang diproses."
+                  }
+                />
               ) : (
-                <ul className="divide-y divide-[#0c2d48]/10 overflow-hidden rounded-2xl border border-primary-100 bg-white shadow-kartu">
-                  {pendingPresensi.map((item) => (
+                <ul className={`divide-y divide-[#0c2d48]/10 overflow-hidden rounded-2xl border border-primary-100 bg-white shadow-kartu transition-opacity ${memuatDaftar ? "opacity-60" : ""}`}>
+                  {daftarPresensi.map((item) => (
                     <li key={item.id} className="p-4 sm:p-5">
                       <div className="flex items-start gap-3">
                         <AvatarUser nama={item.users?.nama_lengkap} foto={item.users?.foto_profil} />
@@ -344,7 +435,7 @@ export default function DashboardPembimbing() {
                                 : `Presensi ${item.jenis}`}
                           </p>
                         </div>
-                        <StatusBadge status="menunggu" />
+                        <StatusBadge status={item.status === "menunggu" ? "menunggu" : item.status === "ditolak" ? "ditolak" : "disetujui"} />
                       </div>
                       {item.alasan && (
                         <p className="mt-2.5 text-sm leading-relaxed text-[#0c2d48]/85">{item.alasan}</p>
@@ -359,13 +450,39 @@ export default function DashboardPembimbing() {
                           Lihat bukti
                         </button>
                       )}
-                      <TombolTinjau
-                        onSetuju={() => handleReviewPresensi(item.id, true, item.kategori)}
-                        onTolak={() => handleReviewPresensi(item.id, false, item.kategori)}
-                      />
+                      {item.status === "menunggu" && (
+                        <TombolTinjau
+                          onSetuju={() => handleReviewPresensi(item.id, true, item.kategori)}
+                          onTolak={() => handleReviewPresensi(item.id, false, item.kategori)}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
+              )}
+
+              {totalHalaman > 1 && (
+                <nav aria-label="Halaman presensi manual" className="mt-3 flex items-center justify-between gap-3">
+                  <button
+                    onClick={() => setHalaman((h) => Math.max(1, h - 1))}
+                    disabled={halaman <= 1 || memuatDaftar}
+                    className="flex h-9 items-center gap-1 rounded-lg border border-primary-100 bg-white px-3 text-sm font-semibold text-[#0369a1] transition hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Sebelumnya
+                  </button>
+                  <span className="font-mono text-xs tabular-nums text-[#0c2d48]/70">
+                    {halaman} / {totalHalaman}
+                  </span>
+                  <button
+                    onClick={() => setHalaman((h) => Math.min(totalHalaman, h + 1))}
+                    disabled={halaman >= totalHalaman || memuatDaftar}
+                    className="flex h-9 items-center gap-1 rounded-lg border border-primary-100 bg-white px-3 text-sm font-semibold text-[#0369a1] transition hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Berikutnya
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </nav>
               )}
             </section>
 

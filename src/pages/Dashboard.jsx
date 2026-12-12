@@ -279,7 +279,7 @@ export default function Dashboard() {
           </div>
         </header>
 
-        <div className="relative mx-auto -mt-10 max-w-5xl space-y-8 px-5 pb-28 sm:px-8">
+        <div className="relative mx-auto -mt-10 max-w-5xl space-y-8 px-5 pb-4 sm:px-8">
           {/* ── Presensi hari ini ── */}
           <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-primary-600 to-primary-800 p-5 text-white shadow-[0_12px_28px_-12px_rgba(3,105,161,0.65)] sm:p-6">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">

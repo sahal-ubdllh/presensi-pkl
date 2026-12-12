@@ -1,6 +1,6 @@
 import HakCipta from "../components/HakCipta";
 import { MEREK } from "../utils/merek";
-import { useEffect, useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import "@fontsource-variable/public-sans";
@@ -50,18 +50,20 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   // Pesan galat tampil di dalam formulir (bukan toast). `bidang` menandai kolom bermasalah.
+  // Nilai awal dibaca sekali saat render pertama (bukan lewat effect), agar tidak memicu render berantai.
   const [galat, setGalat] = useState(() => {
     try {
-      return sessionStorage.getItem("akun_selesai")
-        ? {
-            pesan:
-              "Akun Anda sudah tidak aktif karena masa PKL telah selesai. Hubungi admin bila perlu.",
-            bidang: null,
-          }
-        : null;
+      if (sessionStorage.getItem("akun_selesai")) {
+        return {
+          pesan:
+            "Akun Anda sudah tidak aktif karena masa PKL telah selesai. Hubungi admin bila perlu.",
+          bidang: null,
+        };
+      }
     } catch {
-      return null;
+      /* abaikan */
     }
+    return null;
   }); // { pesan, bidang: "email" | "password" | "semua" | null }
   const passwordRef = useRef(null);
   const emailRef = useRef(null);
@@ -71,6 +73,7 @@ export default function Login() {
   const [kontak, setKontak] = useState(null);
   const navigate = useNavigate();
 
+  // Flag cukup dihapus setelah dibaca; tidak ada setState di sini.
   useEffect(() => {
     try {
       sessionStorage.removeItem("akun_selesai");
