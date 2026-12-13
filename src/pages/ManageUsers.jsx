@@ -11,12 +11,16 @@ import {
   KeyRound,
   RefreshCw,
   Copy,
+  Pencil,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { callAdminUsers } from "../lib/adminUsers";
 import { teksPeriode, hariIniWIB } from "../utils/periode";
 import toast from "react-hot-toast";
 import AvatarUser from "../components/AvatarUser";
+import KonfirmasiDialog from "../components/KonfirmasiDialog";
+import CatatanEmail from "../components/CatatanEmail";
+import { useCekEmail, bingkaiEmail } from "../lib/useCekEmail";
 import PageShell, { RingkasanAngka } from "../components/PageShell";
 import { FONT, TINTA, WARNA, INPUT_CLS } from "../utils/tema";
 
@@ -49,6 +53,21 @@ export default function ManageUsers() {
   const [periodeTarget, setPeriodeTarget] = useState(null);
   const [periodeForm, setPeriodeForm] = useState({ mulai: "", selesai: "" });
   const [periodeSaving, setPeriodeSaving] = useState(false);
+  // Konfirmasi nonaktifkan akun (dialog dalam aplikasi)
+  const [nonaktifTarget, setNonaktifTarget] = useState(null);
+  const [menonaktifkan, setMenonaktifkan] = useState(false);
+  // Edit data akun
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({
+    email: "",
+    nama_lengkap: "",
+    jenis_peserta: "Mahasiswa",
+    asal_instansi: "",
+  });
+  const [editSaving, setEditSaving] = useState(false);
+  // Pemeriksaan email langsung saat mengetik
+  const cekTambah = useCekEmail();
+  const cekEdit = useCekEmail();
 
   // Fetch users berdasarkan tab yang aktif
   useEffect(() => {
@@ -77,6 +96,7 @@ export default function ManageUsers() {
 
   const handleAddUser = async (e) => {
     e.preventDefault();
+    if (cekTambah.terblokir) return;
     setLoading(true);
 
     try {
@@ -87,6 +107,7 @@ export default function ManageUsers() {
         `${newUser.role === "pembimbing" ? "Pembimbing" : "Peserta"} berhasil ditambahkan!`,
       );
       setShowModal(false);
+      cekTambah.atur();
       setNewUser({
         email: "",
         password: "",
@@ -170,19 +191,11 @@ export default function ManageUsers() {
     }
   };
 
-  const handleDeleteUser = async (user) => {
+  const konfirmasiNonaktif = async () => {
+    const user = nonaktifTarget;
+    if (!user) return;
     const peserta = user.role === "peserta";
-    if (
-      !window.confirm(
-        `Nonaktifkan ${user.nama_lengkap || user.email}?\n\nAkun ini tidak bisa login lagi.${
-          peserta
-            ? " Data presensi dan kegiatannya tetap tersimpan di Arsip peserta"
-            : ""
-        }, dan akun bisa diaktifkan kembali kapan saja.`,
-      )
-    )
-      return;
-
+    setMenonaktifkan(true);
     try {
       // Akun diblokir login dan ditandai selesai; email dan datanya tidak diubah
       await callAdminUsers({ action: "deactivate", id: user.id });
@@ -193,9 +206,65 @@ export default function ManageUsers() {
           : "Akun dinonaktifkan",
       );
       setUsers((daftar) => daftar.filter((u) => u.id !== user.id));
+      setNonaktifTarget(null);
     } catch (err) {
       console.error(err);
       toast.error(err.message || "Gagal menonaktifkan user");
+    } finally {
+      setMenonaktifkan(false);
+    }
+  };
+
+  const bukaEdit = (user) => {
+    cekEdit.atur();
+    setEditTarget(user);
+    setEditForm({
+      email: user.email || "",
+      nama_lengkap: user.nama_lengkap || "",
+      jenis_peserta: user.jenis_peserta || "Mahasiswa",
+      asal_instansi: user.asal_instansi || "",
+    });
+  };
+
+  const tutupEdit = () => {
+    cekEdit.atur();
+    setEditTarget(null);
+  };
+
+  const simpanEdit = async (e) => {
+    e.preventDefault();
+    if (cekEdit.terblokir) return;
+    setEditSaving(true);
+    try {
+      await callAdminUsers({
+        action: "update_profil",
+        id: editTarget.id,
+        ...editForm,
+      });
+      toast.success("Data akun disimpan");
+      const email = editForm.email.trim().toLowerCase();
+      setUsers((daftar) =>
+        daftar.map((u) =>
+          u.id === editTarget.id
+            ? {
+                ...u,
+                email,
+                nama_lengkap: editForm.nama_lengkap.trim(),
+                ...(u.role === "peserta"
+                  ? {
+                      jenis_peserta: editForm.jenis_peserta,
+                      asal_instansi: editForm.asal_instansi.trim(),
+                    }
+                  : {}),
+              }
+            : u,
+        ),
+      );
+      tutupEdit();
+    } catch (err) {
+      toast.error(err.message || "Gagal menyimpan data akun");
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -246,6 +315,7 @@ export default function ManageUsers() {
   const peranTab = activeTab === "peserta" ? "Peserta" : "Pembimbing";
 
   const bukaTambah = () => {
+    cekTambah.atur();
     setNewUser((prev) => ({
       ...prev,
       role: activeTab === "peserta" ? "peserta" : "pembimbing",
@@ -275,7 +345,7 @@ export default function ManageUsers() {
           </button>
         }
         judul="Kelola pengguna"
-        deskripsi="Tambah akun, atur periode PKL, dan nonaktifkan akun. Peserta yang sudah selesai ada di Arsip."
+        deskripsi="Tambah akun, ubah data akun, atur periode PKL, dan nonaktifkan akun. Peserta yang sudah selesai ada di Arsip."
         samping={
           <>
             <RingkasanAngka
@@ -376,6 +446,14 @@ export default function ManageUsers() {
                     )}
                   </div>
                   <div className="flex shrink-0 items-center">
+                    <button
+                      onClick={() => bukaEdit(user)}
+                      className="rounded-full p-2 text-primary-600 transition-colors hover:bg-primary-50"
+                      title="Edit data akun"
+                      aria-label="Edit data akun"
+                    >
+                      <Pencil className="h-[18px] w-[18px]" />
+                    </button>
                     {user.role === "peserta" && (
                       <button
                         onClick={() => bukaPeriode(user)}
@@ -395,7 +473,7 @@ export default function ManageUsers() {
                       <KeyRound className="h-[18px] w-[18px]" />
                     </button>
                     <button
-                      onClick={() => handleDeleteUser(user)}
+                      onClick={() => setNonaktifTarget(user)}
                       className="rounded-full p-2 transition-colors hover:bg-[#fee2e2]"
                       style={{ color: WARNA.merah }}
                       title="Nonaktifkan akun"
@@ -475,6 +553,7 @@ export default function ManageUsers() {
                       minLength={6}
                       required
                       autoComplete="off"
+                      placeholder="Min. 6 karakter"
                       className={`${INPUT_CLS} h-11 flex-1 font-mono`}
                     />
                     <button
@@ -578,7 +657,10 @@ export default function ManageUsers() {
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
           <div className={panelCls}>
             <button
-              onClick={() => setShowModal(false)}
+              onClick={() => {
+                cekTambah.atur();
+                setShowModal(false);
+              }}
               className={tutupCls}
               aria-label="Tutup"
             >
@@ -599,11 +681,17 @@ export default function ManageUsers() {
                   required
                   type="email"
                   value={newUser.email}
-                  onChange={(e) =>
-                    setNewUser({ ...newUser, email: e.target.value })
-                  }
-                  className={`${INPUT_CLS} h-11`}
+                  onChange={(e) => {
+                    setNewUser({ ...newUser, email: e.target.value });
+                    cekTambah.periksa(e.target.value);
+                  }}
+                  placeholder="nama@email.com"
+                  autoComplete="off"
+                  aria-invalid={cekTambah.hasil.status === "dipakai" || cekTambah.hasil.status === "salah" || undefined}
+                  aria-describedby="u-email-info"
+                  className={`${INPUT_CLS} h-11 ${bingkaiEmail(cekTambah.hasil)}`}
                 />
+                <CatatanEmail id="u-email-info" hasil={cekTambah.hasil} />
               </div>
               <div>
                 <label htmlFor="u-pw" className={labelCls}>
@@ -633,6 +721,7 @@ export default function ManageUsers() {
                   onChange={(e) =>
                     setNewUser({ ...newUser, nama_lengkap: e.target.value })
                   }
+                  placeholder="Nama lengkap"
                   className={`${INPUT_CLS} h-11`}
                 />
               </div>
@@ -692,6 +781,7 @@ export default function ManageUsers() {
                           asal_instansi: e.target.value,
                         })
                       }
+                      placeholder="Sekolah / universitas"
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
@@ -741,7 +831,7 @@ export default function ManageUsers() {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || cekTambah.terblokir}
                 className="mt-2 h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-60"
               >
                 {loading ? "Memproses..." : "Simpan akun"}
@@ -750,6 +840,139 @@ export default function ManageUsers() {
           </div>
         </div>
       )}
+
+      {/* Modal edit data akun */}
+      {editTarget && (
+        <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
+          <div className={panelCls}>
+            <button
+              onClick={tutupEdit}
+              className={tutupCls}
+              aria-label="Tutup"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <h2 className="text-lg font-bold tracking-tight">Edit data akun</h2>
+            <p className="mb-5 mt-1 text-sm text-[#0c2d48]/65">
+              Perbaiki data yang salah input. Presensi dan kegiatan tetap
+              tersimpan.
+            </p>
+            <form onSubmit={simpanEdit} className="space-y-4">
+              <div>
+                <label htmlFor="e-email" className={labelCls}>
+                  Email
+                </label>
+                <input
+                  id="e-email"
+                  required
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => {
+                    setEditForm({ ...editForm, email: e.target.value });
+                    // Email milik akun ini sendiri tidak dihitung sebagai "sudah dipakai"
+                    if (e.target.value.trim().toLowerCase() === (editTarget.email || "").toLowerCase()) {
+                      cekEdit.atur();
+                    } else {
+                      cekEdit.periksa(e.target.value, editTarget.id);
+                    }
+                  }}
+                  placeholder="nama@email.com"
+                  autoComplete="off"
+                  aria-invalid={cekEdit.hasil.status === "dipakai" || cekEdit.hasil.status === "salah" || undefined}
+                  aria-describedby="e-email-info"
+                  className={`${INPUT_CLS} h-11 ${bingkaiEmail(cekEdit.hasil)}`}
+                />
+                <CatatanEmail id="e-email-info" hasil={cekEdit.hasil} />
+              </div>
+              <div>
+                <label htmlFor="e-nama" className={labelCls}>
+                  Nama lengkap
+                </label>
+                <input
+                  id="e-nama"
+                  required
+                  type="text"
+                  value={editForm.nama_lengkap}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, nama_lengkap: e.target.value })
+                  }
+                  placeholder="Nama lengkap"
+                  className={`${INPUT_CLS} h-11`}
+                />
+              </div>
+              {editTarget.role === "peserta" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="e-jenis" className={labelCls}>
+                      Jenis
+                    </label>
+                    <select
+                      id="e-jenis"
+                      value={editForm.jenis_peserta}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          jenis_peserta: e.target.value,
+                        })
+                      }
+                      className={`${INPUT_CLS} h-11`}
+                    >
+                      <option value="Mahasiswa">Mahasiswa (D3/S1)</option>
+                      <option value="Siswa">Siswa (SMK/SMA)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="e-inst" className={labelCls}>
+                      Instansi
+                    </label>
+                    <input
+                      id="e-inst"
+                      required
+                      type="text"
+                      value={editForm.asal_instansi}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          asal_instansi: e.target.value,
+                        })
+                      }
+                      placeholder="Sekolah / universitas"
+                      className={`${INPUT_CLS} h-11`}
+                    />
+                  </div>
+                </div>
+              )}
+              <p className="text-xs text-[#0c2d48]/60">
+                Periode PKL diubah lewat tombol kalender. Password diubah lewat
+                tombol kunci.
+              </p>
+              <button
+                type="submit"
+                disabled={editSaving || cekEdit.terblokir}
+                className="h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-60"
+              >
+                {editSaving ? "Menyimpan..." : "Simpan perubahan"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Konfirmasi nonaktifkan akun */}
+      <KonfirmasiDialog
+        buka={!!nonaktifTarget}
+        ikon="nonaktif"
+        judul={`Nonaktifkan ${nonaktifTarget?.nama_lengkap || nonaktifTarget?.email || "akun"}?`}
+        pesan={`Akun ini tidak bisa login lagi.${
+          nonaktifTarget?.role === "peserta"
+            ? " Data presensi dan kegiatannya tetap tersimpan di Arsip peserta"
+            : ""
+        }, dan akun bisa diaktifkan kembali kapan saja.`}
+        labelYa="Nonaktifkan"
+        memproses={menonaktifkan}
+        onYa={konfirmasiNonaktif}
+        onBatal={() => !menonaktifkan && setNonaktifTarget(null)}
+      />
     </>
   );
 }

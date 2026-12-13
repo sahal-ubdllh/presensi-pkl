@@ -1,24 +1,30 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { User, Briefcase, Building2, Mail, Phone, LogOut, Edit3 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import PageShell, { Avatar } from "../components/PageShell";
+import KonfirmasiDialog from "../components/KonfirmasiDialog";
 import toast from "react-hot-toast";
 import { SOFT } from "../utils/tema";
 
 export default function Profil() {
   const { profile, logout } = useAuth();
   const navigate = useNavigate();
+  const [konfirmasiKeluar, setKonfirmasiKeluar] = useState(false);
+  const [keluar, setKeluar] = useState(false);
 
+  // Konfirmasi lewat dialog dalam aplikasi (bukan window.confirm)
   const handleLogout = async () => {
-    // Konfirmasi sebelum logout
-    if (!window.confirm("Apakah Anda yakin ingin keluar?")) return;
-
+    setKeluar(true);
     try {
       await logout();
       toast.success("Berhasil keluar");
       navigate("/login");
     } catch (error) {
       toast.error(error.message || "Gagal keluar");
+      setKonfirmasiKeluar(false);
+    } finally {
+      setKeluar(false);
     }
   };
 
@@ -76,7 +82,7 @@ export default function Profil() {
           Edit profil
         </button>
         <button
-          onClick={handleLogout}
+          onClick={() => setKonfirmasiKeluar(true)}
           style={{ backgroundColor: SOFT.merah.bg, borderColor: SOFT.merah.garis }}
           className="flex h-12 items-center justify-center gap-2 rounded-xl border text-sm font-bold text-[#d32f2f] transition hover:brightness-95 active:scale-[0.98]"
         >
@@ -84,6 +90,17 @@ export default function Profil() {
           Keluar
         </button>
       </div>
+
+      <KonfirmasiDialog
+        buka={konfirmasiKeluar}
+        ikon="keluar"
+        judul="Keluar dari Sigap?"
+        pesan="Anda perlu login kembali dengan email dan password untuk masuk lagi."
+        labelYa="Keluar"
+        memproses={keluar}
+        onYa={handleLogout}
+        onBatal={() => !keluar && setKonfirmasiKeluar(false)}
+      />
     </PageShell>
   );
 }

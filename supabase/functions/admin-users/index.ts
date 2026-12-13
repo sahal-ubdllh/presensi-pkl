@@ -1,6 +1,7 @@
 // Edge Function: admin-users
 // Aksi: "create" (buat akun), "deactivate" (nonaktifkan akun, bisa diaktifkan lagi),
-// "reactivate" (aktifkan kembali), "update_periode" (ubah periode PKL), "reset_password".
+// "reactivate" (aktifkan kembali), "update_periode" (ubah periode PKL), "reset_password",
+// "cek_email" (apakah email sudah dipakai) dan "update_profil" (ubah email/nama/instansi).
 // Hanya boleh dipanggil oleh user dengan role 'admin' di public.users.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -27,6 +28,10 @@ const cekPeriode = (mulai: string | null, selesai: string | null) => {
   return null;
 };
 
+const FORMAT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Escape karakter khusus LIKE agar pencarian email memakai pencocokan persis (tanpa beda huruf)
+const polaEmail = (e: string) => e.replace(/[\\%_]/g, (c) => "\\" + c);
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method tidak diizinkan" }, 405);
@@ -51,6 +56,28 @@ Deno.serve(async (req) => {
   let payload: any;
   try { payload = await req.json(); } catch { return json({ error: "Body tidak valid" }, 400); }
 
+  // Cari akun lain yang sudah memakai email ini (abaikan akun `kecualiId`)
+  const emailDipakai = async (email: string, kecualiId: string | null) => {
+    let q = admin.from("users").select("id", { head: true, count: "exact" })
+      .ilike("email", polaEmail(email));
+    if (kecualiId) q = q.neq("id", kecualiId);
+    const { count, error } = await q;
+    if (error) throw new Error(error.message);
+    return (count ?? 0) > 0;
+  };
+
+  // ---------- CEK EMAIL ----------
+  if (payload.action === "cek_email") {
+    const email = String(payload.email ?? "").trim().toLowerCase();
+    if (!FORMAT_EMAIL.test(email)) return json({ error: "Email tidak valid" }, 400);
+    const kecuali = payload.exclude_id ? String(payload.exclude_id) : null;
+    try {
+      return json({ tersedia: !(await emailDipakai(email, kecuali)) });
+    } catch (e) {
+      return json({ error: "Gagal memeriksa email: " + (e as Error).message }, 500);
+    }
+  }
+
   // ---------- CREATE ----------
   if (payload.action === "create") {
     const email = String(payload.email ?? "").trim().toLowerCase();
@@ -69,6 +96,12 @@ Deno.serve(async (req) => {
     if (role === "peserta") {
       const e = cekPeriode(mulai, selesai);
       if (e) return json({ error: e }, 400);
+    }
+
+    try {
+      if (await emailDipakai(email, null)) return json({ error: "Email sudah dipakai akun lain." }, 400);
+    } catch (e) {
+      return json({ error: "Gagal memeriksa email: " + (e as Error).message }, 500);
     }
 
     const { data, error } = await admin.auth.admin.createUser({
@@ -176,6 +209,56 @@ Deno.serve(async (req) => {
     const { error: dbErr } = await admin.from("users")
       .update({ periode_mulai: mulai, periode_selesai: selesai }).eq("id", id);
     if (dbErr) return json({ error: "Gagal menyimpan periode: " + dbErr.message }, 400);
+    return json({ ok: true });
+  }
+
+  // ---------- UPDATE PROFIL ----------
+  // Admin memperbaiki data yang salah input. Email diubah di Auth dan di tabel users;
+  // id akun tetap sama sehingga presensi dan kegiatan tidak terpengaruh.
+  if (payload.action === "update_profil") {
+    const id = String(payload.id ?? "");
+    const email = String(payload.email ?? "").trim().toLowerCase();
+    const nama = String(payload.nama_lengkap ?? "").trim();
+    if (!id) return json({ error: "id wajib" }, 400);
+    if (!FORMAT_EMAIL.test(email)) return json({ error: "Email tidak valid" }, 400);
+    if (!nama) return json({ error: "Nama wajib diisi" }, 400);
+
+    const { data: target } = await admin
+      .from("users").select("role, email, nama_lengkap, jenis_peserta, asal_instansi").eq("id", id).single();
+    if (!target || target.role === "deleted") return json({ error: "User tidak ditemukan" }, 404);
+
+    const emailBerubah = email !== String(target.email ?? "").toLowerCase();
+    if (emailBerubah) {
+      try {
+        if (await emailDipakai(email, id)) return json({ error: "Email sudah dipakai akun lain." }, 400);
+      } catch (e) {
+        return json({ error: "Gagal memeriksa email: " + (e as Error).message }, 500);
+      }
+    }
+
+    const perubahan: Record<string, unknown> = { email, nama_lengkap: nama };
+    if (target.role === "peserta") {
+      const instansi = String(payload.asal_instansi ?? "").trim();
+      const jenis = String(payload.jenis_peserta ?? "");
+      if (!instansi) return json({ error: "Instansi wajib diisi" }, 400);
+      if (!["Mahasiswa", "Siswa"].includes(jenis)) return json({ error: "Jenis peserta tidak valid" }, 400);
+      perubahan.asal_instansi = instansi;
+      perubahan.jenis_peserta = jenis;
+    }
+
+    // 1) Ubah email di Auth lebih dulu (email_confirm: tidak perlu verifikasi ulang)
+    if (emailBerubah) {
+      const { error: authErr } = await admin.auth.admin.updateUserById(id, { email, email_confirm: true });
+      if (authErr) return json({ error: "Gagal mengubah email: " + authErr.message }, 400);
+    }
+    // 2) Simpan di tabel users; bila gagal, kembalikan email di Auth agar konsisten
+    const { error: dbErr } = await admin.from("users").update(perubahan).eq("id", id);
+    if (dbErr) {
+      if (emailBerubah) {
+        await admin.auth.admin.updateUserById(id, { email: String(target.email), email_confirm: true });
+      }
+      return json({ error: "Gagal menyimpan data akun: " + dbErr.message }, 400);
+    }
     return json({ ok: true });
   }
 
