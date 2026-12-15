@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import AvatarUser from "../components/AvatarUser";
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, LayoutGrid, Table as IkonTabel } from "lucide-react";
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { supabase } from "../lib/supabase";
@@ -26,6 +26,23 @@ const fetchAll = async (buildQuery) => {
 const warna = (persen) =>
   persen >= 80 ? WARNA.hijau : persen >= 60 ? WARNA.ochre : WARNA.merah;
 
+// Warna dan nama status harian pada tampilan Tabel (selaras dengan kartu: izin kuning, sakit biru)
+const STATUS_HARI = {
+  hadir: { label: "Hadir", warna: WARNA.hijau },
+  alfa: { label: "Alfa", warna: WARNA.merah },
+  sakit: { label: "Sakit", warna: WARNA.biru },
+  izin: { label: "Izin", warna: WARNA.ochre },
+};
+
+const KUNCI_TAMPILAN = "sigap.statistik.tampilan";
+const bacaTampilan = () => {
+  try {
+    return localStorage.getItem(KUNCI_TAMPILAN) === "tabel" ? "tabel" : "kartu";
+  } catch {
+    return "kartu";
+  }
+};
+
 export default function StatistikPeserta() {
   const sekarang = new Date();
   const [bulan, setBulan] = useState({ year: sekarang.getFullYear(), month: sekarang.getMonth() });
@@ -33,6 +50,15 @@ export default function StatistikPeserta() {
   const [loading, setLoading] = useState(true);
   const [cari, setCari] = useState("");
   const [urut, setUrut] = useState("nama");
+  const [tampilan, setTampilan] = useState(bacaTampilan); // "kartu" | "tabel"
+  const ubahTampilan = (nilai) => {
+    setTampilan(nilai);
+    try {
+      localStorage.setItem(KUNCI_TAMPILAN, nilai);
+    } catch {
+      /* penyimpanan tidak tersedia: abaikan */
+    }
+  };
 
   const muat = useCallback(async () => {
     setLoading(true);
@@ -44,6 +70,7 @@ export default function StatistikPeserta() {
             .from("users")
             .select("id, nama_lengkap, asal_instansi, jenis_peserta, foto_profil")
             .eq("role", "peserta")
+            .or("status_akun.is.null,status_akun.eq.aktif") // hanya peserta yang masih aktif
             .order("nama_lengkap"),
         ),
         // Seluruh riwayat sampai akhir bulan: dibutuhkan untuk mengetahui presensi pertama tiap peserta
@@ -103,7 +130,7 @@ export default function StatistikPeserta() {
 
   const ringkasan = data
     ? [
-        ["Peserta", data.ringkasan.totalPeserta],
+        ["Peserta aktif", data.ringkasan.totalPeserta],
         ["Rata-rata hadir", `${data.ringkasan.rataKehadiran}%`],
         ["Kegiatan bulan ini", data.ringkasan.kegiatanTotal],
       ]
@@ -166,8 +193,9 @@ export default function StatistikPeserta() {
                 ))}
               </dl>
               <p className="mt-2.5 text-xs leading-relaxed text-[#0c2d48]/55">
-                Hari kerja (Senin-Jumat) dihitung sejak presensi pertama tiap peserta; libur nasional
-                tidak dikurangi. Presensi manual yang belum disetujui belum dihitung hadir.
+                Hanya peserta yang masih aktif. Hari kerja (Senin-Jumat) dihitung sejak presensi pertama
+                tiap peserta; libur nasional tidak dikurangi. Presensi manual yang belum disetujui belum
+                dihitung hadir.
               </p>
 
               {/* Cari & urut */}
@@ -189,6 +217,31 @@ export default function StatistikPeserta() {
                   <option value="nama">Urut nama</option>
                   <option value="terendah">Kehadiran terendah</option>
                 </select>
+                <div
+                  role="group"
+                  aria-label="Tampilan daftar"
+                  className="grid h-11 grid-cols-2 gap-1 rounded-xl bg-primary-50 p-1 ring-1 ring-primary-100 sm:w-48"
+                >
+                  {[
+                    ["kartu", "Kartu", LayoutGrid],
+                    ["tabel", "Tabel", IkonTabel],
+                  ].map(([nilai, nama, Ikon]) => (
+                    <button
+                      key={nilai}
+                      type="button"
+                      onClick={() => ubahTampilan(nilai)}
+                      aria-pressed={tampilan === nilai}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition ${
+                        tampilan === nilai
+                          ? "bg-primary-700 text-white shadow-[0_4px_12px_rgba(3,105,161,0.3)]"
+                          : "text-primary-800 hover:bg-white"
+                      }`}
+                    >
+                      <Ikon className="h-4 w-4" aria-hidden="true" />
+                      {nama}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Daftar peserta */}
@@ -196,6 +249,8 @@ export default function StatistikPeserta() {
                 <div className="mt-4 rounded-xl border border-dashed border-[#0c2d48]/25 bg-white/60 px-6 py-12 text-center text-sm text-[#0c2d48]/65">
                   {data.daftar.length === 0 ? "Belum ada peserta" : "Peserta tidak ditemukan"}
                 </div>
+              ) : tampilan === "tabel" ? (
+                <TabelRekap daftar={daftar} />
               ) : (
                 <div className="mt-4 grid gap-3 lg:grid-cols-2">
                   {daftar.map((p) => {
@@ -279,6 +334,97 @@ function Mini({ nilai, label, warna: w, awal }) {
         {nilai}
       </dd>
       <dt className="mt-1.5 text-[10px] text-[#0c2d48]/60">{label}</dt>
+    </div>
+  );
+}
+
+// Tampilan Tabel: satu baris per peserta, satu lingkaran per hari kerja (angka = tanggal)
+function TabelRekap({ daftar }) {
+  return (
+    <div className="mt-4 overflow-hidden rounded-2xl border border-primary-100 bg-white shadow-kartu">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-primary-100 px-4 py-3 text-xs text-[#0c2d48]/70">
+        <span className="font-semibold text-[#0c2d48]">Keterangan</span>
+        {Object.values(STATUS_HARI).map((s) => (
+          <span key={s.label} className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="h-3 w-3 rounded-full" style={{ backgroundColor: s.warna }} />
+            {s.label}
+          </span>
+        ))}
+        <span className="text-[#0c2d48]/55">Angka pada lingkaran adalah tanggal.</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-primary-100 text-xs text-[#0c2d48]/65">
+              <th scope="col" className="w-10 px-4 py-2.5 font-semibold">No</th>
+              <th scope="col" className="px-2 py-2.5 font-semibold">Nama</th>
+              <th scope="col" className="px-2 py-2.5 font-semibold">Kehadiran per hari</th>
+              <th scope="col" className="hidden whitespace-nowrap px-4 py-2.5 font-semibold sm:table-cell">Rekap</th>
+            </tr>
+          </thead>
+          <tbody>
+            {daftar.map((p, i) => (
+              <tr key={p.id} className="border-b border-primary-50 align-top last:border-0">
+                <td className="px-4 py-3 font-mono text-xs tabular-nums text-[#0c2d48]/55">{i + 1}</td>
+                <td className="min-w-[9rem] px-2 py-3">
+                  <p className="font-semibold leading-snug">{p.nama_lengkap || "-"}</p>
+                  <p className="mt-0.5 text-xs text-[#0c2d48]/60">
+                    {[p.jenis_peserta, p.asal_instansi].filter(Boolean).join(" · ") || "-"}
+                  </p>
+                  {p.hari.length > 0 && (
+                    <p className="mt-1 text-xs text-[#0c2d48]/70 sm:hidden">
+                      <span className="font-mono font-semibold tabular-nums" style={{ color: warna(p.persen) }}>
+                        {p.persen}%
+                      </span>{" "}
+                      · {p.hadir} hadir dari {p.hariKerja} hari
+                    </p>
+                  )}
+                </td>
+                <td className="px-2 py-3">
+                  {p.hari.length === 0 ? (
+                    <span className="text-xs text-[#0c2d48]/55">
+                      {p.mulai ? "Belum mulai di bulan ini" : "Belum pernah presensi"}
+                    </span>
+                  ) : (
+                    <ul className="flex flex-wrap gap-1">
+                      {p.hari.map((h) => {
+                        const st = STATUS_HARI[h.status];
+                        const nama = format(new Date(`${h.tanggal}T00:00:00`), "EEEE, d MMM", { locale: localeId });
+                        return (
+                          <li
+                            key={h.tanggal}
+                            title={`${nama}: ${st.label}`}
+                            aria-label={`${nama}: ${st.label}`}
+                            className="flex h-6 w-6 items-center justify-center rounded-full font-mono text-[10px] font-bold tabular-nums text-white"
+                            style={{ backgroundColor: st.warna }}
+                          >
+                            {Number(h.tanggal.slice(8, 10))}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </td>
+                <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-[#0c2d48]/70 sm:table-cell">
+                  {p.hari.length === 0 ? (
+                    "-"
+                  ) : (
+                    <>
+                      <span className="font-mono text-sm font-semibold tabular-nums" style={{ color: warna(p.persen) }}>
+                        {p.persen}%
+                      </span>
+                      <span className="block">{p.hadir} hadir dari {p.hariKerja} hari</span>
+                      {p.izin + p.sakit > 0 && (
+                        <span className="block">{p.izin} izin · {p.sakit} sakit</span>
+                      )}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

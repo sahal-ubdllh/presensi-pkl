@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Copy,
   Pencil,
+  CalendarSearch,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { callAdminUsers } from "../lib/adminUsers";
@@ -20,6 +21,9 @@ import toast from "react-hot-toast";
 import AvatarUser from "../components/AvatarUser";
 import KonfirmasiDialog from "../components/KonfirmasiDialog";
 import CatatanEmail from "../components/CatatanEmail";
+import CatatanKuota from "../components/CatatanKuota";
+import CekKuotaModal from "../components/CekKuotaModal";
+import { useCekKuota } from "../lib/useCekKuota";
 import { useCekEmail, bingkaiEmail } from "../lib/useCekEmail";
 import PageShell, { RingkasanAngka } from "../components/PageShell";
 import { FONT, TINTA, WARNA, INPUT_CLS } from "../utils/tema";
@@ -68,6 +72,11 @@ export default function ManageUsers() {
   // Pemeriksaan email langsung saat mengetik
   const cekTambah = useCekEmail();
   const cekEdit = useCekEmail();
+  // Sisa kuota peserta PKL (maksimal 25 per hari) pada periode yang diisi
+  const kuotaTambah = useCekKuota();
+  const kuotaPeriode = useCekKuota();
+  // Cek kuota untuk surat pengajuan (tanpa membuat akun)
+  const [cekKuotaBuka, setCekKuotaBuka] = useState(false);
 
   // Fetch users berdasarkan tab yang aktif
   useEffect(() => {
@@ -96,7 +105,7 @@ export default function ManageUsers() {
 
   const handleAddUser = async (e) => {
     e.preventDefault();
-    if (cekTambah.terblokir) return;
+    if (cekTambah.terblokir || (newUser.role === "peserta" && kuotaTambah.terblokir)) return;
     setLoading(true);
 
     try {
@@ -108,6 +117,7 @@ export default function ManageUsers() {
       );
       setShowModal(false);
       cekTambah.atur();
+      kuotaTambah.atur();
       setNewUser({
         email: "",
         password: "",
@@ -269,6 +279,7 @@ export default function ManageUsers() {
   };
 
   const bukaPeriode = (user) => {
+    kuotaPeriode.atur();
     setPeriodeTarget(user);
     setPeriodeForm({
       mulai: user.periode_mulai || "",
@@ -278,6 +289,7 @@ export default function ManageUsers() {
 
   const simpanPeriode = async (e) => {
     e.preventDefault();
+    if (kuotaPeriode.terblokir) return;
     setPeriodeSaving(true);
     try {
       await callAdminUsers({
@@ -298,6 +310,7 @@ export default function ManageUsers() {
             : u,
         ),
       );
+      kuotaPeriode.atur();
       setPeriodeTarget(null);
     } catch (err) {
       toast.error(err.message || "Gagal menyimpan periode");
@@ -316,10 +329,26 @@ export default function ManageUsers() {
 
   const bukaTambah = () => {
     cekTambah.atur();
+    kuotaTambah.atur();
     setNewUser((prev) => ({
       ...prev,
       role: activeTab === "peserta" ? "peserta" : "pembimbing",
     }));
+    setShowModal(true);
+  };
+
+  // Dari hasil "Cek kuota": buka form Tambah peserta dengan periode yang sama
+  const lanjutBuatAkun = (mulai, selesai) => {
+    setCekKuotaBuka(false);
+    setActiveTab("peserta");
+    cekTambah.atur();
+    setNewUser((prev) => ({
+      ...prev,
+      role: "peserta",
+      periode_mulai: mulai,
+      periode_selesai: selesai,
+    }));
+    kuotaTambah.periksa(mulai, selesai);
     setShowModal(true);
   };
 
@@ -336,13 +365,22 @@ export default function ManageUsers() {
       <PageShell
         onBack={() => navigate(-1)}
         aksi={
-          <button
-            onClick={bukaTambah}
-            className="flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(3,105,161,0.25)] transition hover:bg-primary-600"
-          >
-            <UserPlus className="h-4 w-4" />
-            Tambah akun
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCekKuotaBuka(true)}
+              className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary-700 ring-1 ring-primary-200 transition hover:bg-primary-50"
+            >
+              <CalendarSearch className="h-4 w-4" />
+              Cek kuota
+            </button>
+            <button
+              onClick={bukaTambah}
+              className="flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(3,105,161,0.25)] transition hover:bg-primary-600"
+            >
+              <UserPlus className="h-4 w-4" />
+              Tambah akun
+            </button>
+          </div>
         }
         judul="Kelola pengguna"
         deskripsi="Tambah akun, ubah data akun, atur periode PKL, dan nonaktifkan akun. Peserta yang sudah selesai ada di Arsip."
@@ -489,6 +527,14 @@ export default function ManageUsers() {
         </div>
       </PageShell>
 
+      {/* Cek kuota PKL untuk surat pengajuan */}
+      {cekKuotaBuka && (
+        <CekKuotaModal
+          onTutup={() => setCekKuotaBuka(false)}
+          onLanjut={lanjutBuatAkun}
+        />
+      )}
+
       {/* Modal reset password */}
       {resetTarget && (
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
@@ -589,7 +635,10 @@ export default function ManageUsers() {
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
           <div className={panelCls}>
             <button
-              onClick={() => setPeriodeTarget(null)}
+              onClick={() => {
+                kuotaPeriode.atur();
+                setPeriodeTarget(null);
+              }}
               className={tutupCls}
               aria-label="Tutup"
             >
@@ -610,9 +659,10 @@ export default function ManageUsers() {
                     required
                     type="date"
                     value={periodeForm.mulai}
-                    onChange={(e) =>
-                      setPeriodeForm({ ...periodeForm, mulai: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setPeriodeForm({ ...periodeForm, mulai: e.target.value });
+                      kuotaPeriode.periksa(e.target.value, periodeForm.selesai, periodeTarget.id);
+                    }}
                     className={`${INPUT_CLS} h-11`}
                   />
                 </div>
@@ -626,23 +676,25 @@ export default function ManageUsers() {
                     type="date"
                     min={periodeForm.mulai || undefined}
                     value={periodeForm.selesai}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setPeriodeForm({
                         ...periodeForm,
                         selesai: e.target.value,
-                      })
-                    }
+                      });
+                      kuotaPeriode.periksa(periodeForm.mulai, e.target.value, periodeTarget.id);
+                    }}
                     className={`${INPUT_CLS} h-11`}
                   />
                 </div>
               </div>
+              <CatatanKuota hasil={kuotaPeriode.hasil} id="p-kuota-info" />
               <p className="text-xs text-[#0c2d48]/60">
                 Memperpanjang PKL? Ubah tanggal selesai di sini sebelum
                 tanggalnya lewat, supaya akun tidak dinonaktifkan otomatis.
               </p>
               <button
                 type="submit"
-                disabled={periodeSaving}
+                disabled={periodeSaving || kuotaPeriode.terblokir}
                 className="h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-60"
               >
                 {periodeSaving ? "Menyimpan..." : "Simpan periode"}
@@ -659,6 +711,7 @@ export default function ManageUsers() {
             <button
               onClick={() => {
                 cekTambah.atur();
+                kuotaTambah.atur();
                 setShowModal(false);
               }}
               className={tutupCls}
@@ -733,9 +786,14 @@ export default function ManageUsers() {
                 <select
                   id="u-role"
                   value={newUser.role}
-                  onChange={(e) =>
-                    setNewUser({ ...newUser, role: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setNewUser({ ...newUser, role: e.target.value });
+                    if (e.target.value === "peserta") {
+                      kuotaTambah.periksa(newUser.periode_mulai, newUser.periode_selesai);
+                    } else {
+                      kuotaTambah.atur();
+                    }
+                  }}
                   className={`${INPUT_CLS} h-11`}
                 >
                   <option value="peserta">Peserta PKL</option>
@@ -794,12 +852,13 @@ export default function ManageUsers() {
                       required
                       type="date"
                       value={newUser.periode_mulai}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setNewUser({
                           ...newUser,
                           periode_mulai: e.target.value,
-                        })
-                      }
+                        });
+                        kuotaTambah.periksa(e.target.value, newUser.periode_selesai);
+                      }}
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
@@ -813,15 +872,21 @@ export default function ManageUsers() {
                       type="date"
                       min={newUser.periode_mulai || undefined}
                       value={newUser.periode_selesai}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setNewUser({
                           ...newUser,
                           periode_selesai: e.target.value,
-                        })
-                      }
+                        });
+                        kuotaTambah.periksa(newUser.periode_mulai, e.target.value);
+                      }}
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
+                  <CatatanKuota
+                    hasil={kuotaTambah.hasil}
+                    id="u-kuota-info"
+                    className="col-span-2 -mt-1"
+                  />
                   <p className="col-span-2 -mt-1 text-xs text-[#0c2d48]/60">
                     Akun otomatis nonaktif sehari setelah tanggal selesai.
                     Datanya tetap ada di Arsip.
@@ -831,7 +896,11 @@ export default function ManageUsers() {
 
               <button
                 type="submit"
-                disabled={loading || cekTambah.terblokir}
+                disabled={
+                  loading ||
+                  cekTambah.terblokir ||
+                  (newUser.role === "peserta" && kuotaTambah.terblokir)
+                }
                 className="mt-2 h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-60"
               >
                 {loading ? "Memproses..." : "Simpan akun"}

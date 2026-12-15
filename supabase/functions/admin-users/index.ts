@@ -1,7 +1,8 @@
 // Edge Function: admin-users
 // Aksi: "create" (buat akun), "deactivate" (nonaktifkan akun, bisa diaktifkan lagi),
 // "reactivate" (aktifkan kembali), "update_periode" (ubah periode PKL), "reset_password",
-// "cek_email" (apakah email sudah dipakai) dan "update_profil" (ubah email/nama/instansi).
+// "cek_email" (apakah email sudah dipakai), "update_profil" (ubah email/nama/instansi),
+// dan "cek_kuota" (sisa kuota peserta PKL pada suatu periode; maksimal 25 peserta per hari).
 // Hanya boleh dipanggil oleh user dengan role 'admin' di public.users.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -31,6 +32,43 @@ const cekPeriode = (mulai: string | null, selesai: string | null) => {
 const FORMAT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Escape karakter khusus LIKE agar pencarian email memakai pencocokan persis (tanpa beda huruf)
 const polaEmail = (e: string) => e.replace(/[\\%_]/g, (c) => "\\" + c);
+
+// ---------- KUOTA PESERTA PKL ----------
+// Pada setiap hari, jumlah peserta yang periodenya mencakup hari itu tidak boleh melebihi KUOTA_PESERTA.
+const KUOTA_PESERTA = 25;
+const HARI_MS = 86400_000;
+const keHari = (t: string) => Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10)) / HARI_MS;
+const dariHari = (n: number) => new Date(n * HARI_MS).toISOString().slice(0, 10);
+const NAMA_BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const teksTgl = (t: string) => `${+t.slice(8, 10)} ${NAMA_BULAN[+t.slice(5, 7) - 1]} ${t.slice(0, 4)}`;
+
+// periode: peserta lain yang periodenya beririsan dengan [mulai, selesai].
+// Hasil: puncak = jumlah peserta tertinggi pada satu hari; penuh = rentang hari yang sudah mencapai kuota.
+const hitungKuota = (periode: { mulai: string; selesai: string }[], mulai: string, selesai: string, maks: number) => {
+  const a = keHari(mulai);
+  const b = keHari(selesai);
+  const n = b - a + 1;
+  const selisih = new Array(n + 1).fill(0);
+  for (const p of periode) {
+    const s = Math.max(keHari(p.mulai), a);
+    const e = Math.min(keHari(p.selesai), b);
+    if (s <= e) { selisih[s - a] += 1; selisih[e - a + 1] -= 1; }
+  }
+  let berjalan = 0;
+  let puncak = 0;
+  const penuh: { dari: string; sampai: string }[] = [];
+  for (let i = 0; i < n; i++) {
+    berjalan += selisih[i];
+    if (berjalan > puncak) puncak = berjalan;
+    if (berjalan >= maks) {
+      const hari = dariHari(a + i);
+      const akhir = penuh[penuh.length - 1];
+      if (akhir && keHari(akhir.sampai) === a + i - 1) akhir.sampai = hari;
+      else penuh.push({ dari: hari, sampai: hari });
+    }
+  }
+  return { maks, puncak, sisa: Math.max(0, maks - puncak), tersedia: puncak < maks, penuh };
+};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -65,6 +103,43 @@ Deno.serve(async (req) => {
     if (error) throw new Error(error.message);
     return (count ?? 0) > 0;
   };
+
+  // Hitung kuota peserta untuk periode tertentu (abaikan akun `kecualiId`, mis. yang sedang diedit)
+  const kuotaPeriode = async (mulai: string, selesai: string, kecualiId: string | null) => {
+    if (keHari(selesai) - keHari(mulai) > 800) throw new Error("Rentang periode terlalu panjang");
+    let q = admin.from("users").select("periode_mulai, periode_selesai")
+      .eq("role", "peserta")
+      .lte("periode_mulai", selesai)
+      .gte("periode_selesai", mulai)
+      .limit(5000);
+    if (kecualiId) q = q.neq("id", kecualiId);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    const periode = (data ?? [])
+      .filter((r) => r.periode_mulai && r.periode_selesai)
+      .map((r) => ({ mulai: String(r.periode_mulai), selesai: String(r.periode_selesai) }));
+    return hitungKuota(periode, mulai, selesai, KUOTA_PESERTA);
+  };
+  const pesanKuotaPenuh = (k: { maks: number; penuh: { dari: string; sampai: string }[] }) => {
+    const rentang = k.penuh.slice(0, 3)
+      .map((r) => (r.dari === r.sampai ? teksTgl(r.dari) : `${teksTgl(r.dari)} - ${teksTgl(r.sampai)}`))
+      .join(", ");
+    return `Kuota PKL penuh (${k.maks} peserta) pada ${rentang}${k.penuh.length > 3 ? ", dan lainnya" : ""}. Pilih tanggal lain.`;
+  };
+
+  // ---------- CEK KUOTA ----------
+  if (payload.action === "cek_kuota") {
+    const mulai = payload.periode_mulai ? String(payload.periode_mulai) : null;
+    const selesai = payload.periode_selesai ? String(payload.periode_selesai) : null;
+    const e = cekPeriode(mulai, selesai);
+    if (e) return json({ error: e }, 400);
+    const kecuali = payload.exclude_id ? String(payload.exclude_id) : null;
+    try {
+      return json(await kuotaPeriode(mulai!, selesai!, kecuali));
+    } catch (err) {
+      return json({ error: "Gagal memeriksa kuota: " + (err as Error).message }, 500);
+    }
+  }
 
   // ---------- CEK EMAIL ----------
   if (payload.action === "cek_email") {
@@ -102,6 +177,15 @@ Deno.serve(async (req) => {
       if (await emailDipakai(email, null)) return json({ error: "Email sudah dipakai akun lain." }, 400);
     } catch (e) {
       return json({ error: "Gagal memeriksa email: " + (e as Error).message }, 500);
+    }
+
+    if (role === "peserta") {
+      try {
+        const k = await kuotaPeriode(mulai!, selesai!, null);
+        if (!k.tersedia) return json({ error: pesanKuotaPenuh(k) }, 400);
+      } catch (e) {
+        return json({ error: "Gagal memeriksa kuota: " + (e as Error).message }, 500);
+      }
     }
 
     const { data, error } = await admin.auth.admin.createUser({
@@ -178,6 +262,13 @@ Deno.serve(async (req) => {
         return json({ error: "Tanggal selesai tidak boleh sebelum tanggal mulai" }, 400);
       }
       perubahan.periode_selesai = String(selesaiBaru);
+      // Peserta aktif kembali mulai hari ini: kuota dihitung dari hari ini sampai tanggal selesai baru
+      try {
+        const k = await kuotaPeriode(hariIni(), String(selesaiBaru), id);
+        if (!k.tersedia) return json({ error: pesanKuotaPenuh(k) }, 400);
+      } catch (e) {
+        return json({ error: "Gagal memeriksa kuota: " + (e as Error).message }, 500);
+      }
     }
 
     const { error: banErr } = await admin.auth.admin.updateUserById(id, { ban_duration: "none" });
@@ -205,6 +296,12 @@ Deno.serve(async (req) => {
     // Peserta aktif tidak boleh diberi tanggal selesai yang sudah lewat (akan langsung terkunci)
     if (target.status_akun === "aktif" && selesai! < hariIni()) {
       return json({ error: "Tanggal selesai sudah lewat. Nonaktifkan peserta bila PKL-nya memang sudah selesai." }, 400);
+    }
+    try {
+      const k = await kuotaPeriode(mulai!, selesai!, id);
+      if (!k.tersedia) return json({ error: pesanKuotaPenuh(k) }, 400);
+    } catch (e) {
+      return json({ error: "Gagal memeriksa kuota: " + (e as Error).message }, 500);
     }
     const { error: dbErr } = await admin.from("users")
       .update({ periode_mulai: mulai, periode_selesai: selesai }).eq("id", id);

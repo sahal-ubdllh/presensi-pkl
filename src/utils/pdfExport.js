@@ -6,6 +6,7 @@ import { id as localeId } from "date-fns/locale";
 import logoUrl from "../assets/logo-dinsos.png";
 import { MEREK } from "./merek";
 import { siapkanBukti } from "./buktiPdf";
+import { teksPeriode } from "./periode";
 
 // Font bawaan PDF hanya mendukung karakter Latin. Ganti tanda baca "pintar" dan
 // buang emoji/karakter lain supaya teks tidak berubah menjadi simbol aneh.
@@ -75,7 +76,8 @@ async function newDoc() {
 }
 
 // Kop surat + judul + identitas. Mengembalikan posisi Y awal tabel.
-function header(doc, logo, title, profile, ringkasan) {
+// `identitas` (opsional): daftar [label, nilai] pengganti baris Nama/Instansi/Dicetak.
+function header(doc, logo, title, profile, ringkasan, identitas = null) {
   // Logo di kiri, teks kop di tengah
   if (logo) {
     try {
@@ -112,7 +114,7 @@ function header(doc, logo, title, profile, ringkasan) {
 
   // Identitas (label : nilai, titik dua sejajar)
   doc.setFont(FONT, "normal");
-  const baris = [
+  const baris = identitas ?? [
     ["Nama", clean(profile?.nama_lengkap) || "-"],
     ["Instansi", clean(profile?.asal_instansi) || "-"],
     ["Dicetak", format(new Date(), "dd MMMM yyyy, HH:mm", { locale: localeId })],
@@ -441,4 +443,59 @@ export async function buildKegiatanPdf(profile, rows, opsi = {}) {
 export async function downloadKegiatanPdf(profile, rows, opsi) {
   const doc = await buildKegiatanPdf(profile, rows, opsi);
   doc.save(`riwayat-kegiatan_${safeName(profile?.nama_lengkap)}_${format(new Date(), "yyyy-MM-dd")}.pdf`);
+}
+
+// ---------------- Arsip peserta ----------------
+// Daftar peserta pada halaman Arsip (sesuai filter yang sedang dipilih).
+// info: { tahun, status, instansi, cari } berupa teks yang menjelaskan filter.
+export async function buildArsipPdf(rows, info = {}) {
+  const { doc, autoTable, logo } = await newDoc();
+  const aktif = rows.filter((p) => (p.status_akun || "aktif") !== "selesai").length;
+  const startY = header(
+    doc,
+    logo,
+    "Arsip Peserta PKL",
+    null,
+    `${rows.length} peserta (${aktif} aktif, ${rows.length - aktif} selesai).`,
+    [
+      ["Tahun", clean(info.tahun) || "Semua tahun"],
+      ["Status", clean(info.status) || "Semua"],
+      ["Instansi", clean(info.instansi) || "Semua instansi"],
+      ...(info.cari ? [["Pencarian", clean(info.cari)]] : []),
+      ["Dicetak", format(new Date(), "dd MMMM yyyy, HH:mm", { locale: localeId })],
+    ],
+  );
+  if (rows.length === 0) {
+    doc.text("Tidak ada peserta pada filter ini.", MARGIN, startY + 4);
+  } else {
+    autoTable(doc, {
+      ...gayaTabel,
+      styles: { ...gayaTabel.styles, fontSize: 10, valign: "top" },
+      startY,
+      head: [["No", "Nama", "Jenis", "Asal Instansi", "Periode PKL", "Status"]],
+      body: rows.map((p, n) => [
+        n + 1,
+        clean(p.nama_lengkap) || "-",
+        clean(p.jenis_peserta) || "-",
+        clean(p.asal_instansi) || "-",
+        clean(teksPeriode(p.periode_mulai, p.periode_selesai)),
+        (p.status_akun || "aktif") === "selesai" ? "Selesai" : "Aktif",
+      ]),
+      columnStyles: {
+        0: { cellWidth: 10, halign: "center" },
+        1: { cellWidth: "auto" },
+        2: { cellWidth: 22, halign: "center" },
+        3: { cellWidth: 38 },
+        4: { cellWidth: 40 },
+        5: { cellWidth: 17, halign: "center" },
+      },
+    });
+  }
+  footer(doc);
+  return doc;
+}
+
+export async function downloadArsipPdf(rows, info) {
+  const doc = await buildArsipPdf(rows, info);
+  doc.save(`arsip-peserta-pkl_${safeName(info?.tahun || "semua-tahun")}_${format(new Date(), "yyyy-MM-dd")}.pdf`);
 }

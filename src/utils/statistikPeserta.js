@@ -46,6 +46,27 @@ export const hitungHariKerja = (year, month, today = new Date(), mulai = null) =
   return dari > sampai ? 0 : hariKerjaAntara(dari, sampai);
 };
 
+const kunciTanggal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// Daftar hari untuk rekap bergambar lingkaran: satu entri per hari kerja (Senin-Jumat) sejak mulai
+// presensi sampai hari ini (atau akhir bulan), ditambah hari lain yang ada presensinya.
+// status: "hadir" (termasuk terlambat) | "izin" | "sakit" | "alfa" (tidak ada presensi yang sah)
+export const susunHariRekap = ({ year, month, today = new Date(), mulai, harian }) => {
+  const awalBulan = new Date(year, month, 1);
+  const akhirBulan = new Date(year, month + 1, 0);
+  const hariIni = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const dari = mulai && mulai > awalBulan ? mulai : awalBulan;
+  const sampai = hariIni < akhirBulan ? hariIni : akhirBulan;
+  const tanggal = new Set(harian.keys());
+  const c = new Date(dari.getFullYear(), dari.getMonth(), dari.getDate());
+  while (c <= sampai) {
+    const h = c.getDay();
+    if (h !== 0 && h !== 6) tanggal.add(kunciTanggal(c));
+    c.setDate(c.getDate() + 1);
+  }
+  return [...tanggal].sort().map((t) => ({ tanggal: t, status: harian.get(t) || "alfa" }));
+};
+
 /**
  * presensi: SELURUH riwayat presensi masuk sampai akhir bulan yang dilihat
  *           (dibutuhkan untuk mengetahui tanggal presensi pertama tiap peserta).
@@ -63,6 +84,7 @@ export function hitungStatistik({ peserta, presensi, kegiatan, year, month, toda
         izin: new Set(),
         sakit: new Set(),
         terakhir: null,
+        harian: new Map(), // tanggal -> "hadir" | "izin" | "sakit"
         kegiatan: { total: 0 },
       },
     ]),
@@ -73,6 +95,7 @@ export function hitungStatistik({ peserta, presensi, kegiatan, year, month, toda
     if (!u || !STATUS_MULAI.includes(r.status)) continue;
     if (!u.mulai || r.tanggal < u.mulai) u.mulai = r.tanggal;
     if (r.tanggal < awal || r.tanggal > akhir) continue; // hitung bulan ini saja
+    u.harian.set(r.tanggal, r.status === "terlambat" ? "hadir" : r.status);
     if (r.status === "hadir" || r.status === "terlambat") {
       u.hadir.add(r.tanggal);
       if (r.status === "terlambat") u.terlambat.add(r.tanggal);
@@ -110,6 +133,9 @@ export function hitungStatistik({ peserta, presensi, kegiatan, year, month, toda
       persen,
       terakhir: u.terakhir,
       kegiatan: u.kegiatan,
+      hari: belumMulai
+        ? []
+        : susunHariRekap({ year, month, today, mulai: parseTanggal(u.mulai), harian: u.harian }),
     };
   });
 

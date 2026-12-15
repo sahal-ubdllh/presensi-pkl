@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useLocation} from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ChevronRight, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
@@ -7,6 +7,7 @@ import PageShell, { RingkasanAngka } from "../components/PageShell";
 import { INPUT_CLS } from "../utils/tema";
 import  AvatarUser  from "../components/AvatarUser";
 import { teksPeriode, tahunArsip } from "../utils/periode";
+import UnduhArsip from "../components/UnduhArsip";
 
 export function LencanaStatus({ status }) {
   const selesai = status === "selesai";
@@ -24,10 +25,6 @@ export function LencanaStatus({ status }) {
 // Arsip semua peserta PKL (aktif dan selesai) per tahun. Hanya admin dan pembimbing.
 export default function ArsipPeserta() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const kembali = () => {
-    location.key !== "default" ? navigate(-1) : navigate("/dashboard", { replace: true});
-  }
   const [peserta, setPeserta] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tahun, setTahun] = useState(undefined); // undefined = otomatis (terbaru), null = semua
@@ -79,6 +76,12 @@ export default function ArsipPeserta() {
     const q = cari.trim().toLowerCase();
     return !q || p.nama_lengkap?.toLowerCase().includes(q) || p.asal_instansi?.toLowerCase().includes(q);
   });
+  const infoUnduh = {
+    tahun: tahunTerpilih === null ? "Semua tahun" : String(tahunTerpilih),
+    status: { semua: "Semua", aktif: "Aktif", selesai: "Selesai" }[status],
+    instansi: instansi || "Semua instansi",
+    cari: cari.trim(),
+  };
   const jumlahInstansi = new Set(tampil.map((p) => (p.asal_instansi || "").trim() || "(Tanpa instansi)")).size;
 
   const chip = (aktif) =>
@@ -90,7 +93,8 @@ export default function ArsipPeserta() {
 
   return (
     <PageShell
-      onBack={kembali}
+      onBack={() => navigate(-1)}
+      aksi={<UnduhArsip daftar={tampil} info={infoUnduh} />}
       judul="Arsip peserta PKL"
       deskripsi="Riwayat semua peserta PKL per tahun, termasuk yang sudah selesai. Data presensi dan kegiatannya tetap bisa dibuka."
       samping={
