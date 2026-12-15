@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { Download, RotateCcw, X } from "lucide-react";
 import OpsiBuktiPdf, { teksUnduh } from "../components/OpsiBuktiPdf";
 import toast from "react-hot-toast";
@@ -42,6 +42,10 @@ function statusHari(h) {
 export default function DetailArsipPeserta() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const kembali = () => {
+    location.key !== "default" ? navigate(-1) : navigate("/dashboard", { replace: true});
+  }
   const { profile } = useAuth();
   const adaAdmin = profile?.role === "admin";
   const [peserta, setPeserta] = useState(null);
@@ -143,7 +147,7 @@ export default function DetailArsipPeserta() {
   return (
     <>
       <PageShell
-        onBack={() => navigate("/arsip-peserta")}
+        onBack={kembali}
         aksi={
           <div className="flex items-center gap-3">
           <OpsiBuktiPdf nilai={sertakan} onUbah={setSertakan} disabled={mengunduh} className="hidden sm:flex" />

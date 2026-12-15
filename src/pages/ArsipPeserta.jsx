@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation} from "react-router-dom";
 import { ChevronRight, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
@@ -24,6 +24,10 @@ export function LencanaStatus({ status }) {
 // Arsip semua peserta PKL (aktif dan selesai) per tahun. Hanya admin dan pembimbing.
 export default function ArsipPeserta() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const kembali = () => {
+    location.key !== "default" ? navigate(-1) : navigate("/dashboard", { replace: true});
+  }
   const [peserta, setPeserta] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tahun, setTahun] = useState(undefined); // undefined = otomatis (terbaru), null = semua
@@ -86,7 +90,7 @@ export default function ArsipPeserta() {
 
   return (
     <PageShell
-      onBack={() => navigate(-1)}
+      onBack={kembali}
       judul="Arsip peserta PKL"
       deskripsi="Riwayat semua peserta PKL per tahun, termasuk yang sudah selesai. Data presensi dan kegiatannya tetap bisa dibuka."
       samping={
