@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { User, Briefcase, Building2, Mail, Phone, LogOut, Edit3 } from "lucide-react";
+import { User, Briefcase, Building2, Mail, Phone, LogOut, Edit3, IdCard } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import PageShell, { Avatar } from "../components/PageShell";
 import KonfirmasiDialog from "../components/KonfirmasiDialog";
 import toast from "react-hot-toast";
 import { SOFT } from "../utils/tema";
+import { labelNomorInduk } from "../utils/nomorInduk";
 
 export default function Profil() {
   const { profile, logout } = useAuth();
@@ -37,6 +38,7 @@ export default function Profil() {
     ...(isPeserta
       ? [
           { label: "Jenis peserta", value: profile?.jenis_peserta || "-", icon: Briefcase, soft: SOFT.kuning },
+          { label: labelNomorInduk(profile?.jenis_peserta), value: profile?.nomor_induk || "-", icon: IdCard, soft: SOFT.biru },
           { label: "Asal instansi", value: profile?.asal_instansi || "-", icon: Building2, soft: SOFT.hijau },
         ]
       : []),

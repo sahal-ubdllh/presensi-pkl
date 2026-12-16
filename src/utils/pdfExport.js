@@ -7,6 +7,7 @@ import logoUrl from "../assets/logo-dinsos.png";
 import { MEREK } from "./merek";
 import { siapkanBukti } from "./buktiPdf";
 import { teksPeriode } from "./periode";
+import { labelNomorInduk } from "./nomorInduk";
 
 // Font bawaan PDF hanya mendukung karakter Latin. Ganti tanda baca "pintar" dan
 // buang emoji/karakter lain supaya teks tidak berubah menjadi simbol aneh.
@@ -116,6 +117,9 @@ function header(doc, logo, title, profile, ringkasan, identitas = null) {
   doc.setFont(FONT, "normal");
   const baris = identitas ?? [
     ["Nama", clean(profile?.nama_lengkap) || "-"],
+    ...(profile?.nomor_induk
+      ? [[labelNomorInduk(profile.jenis_peserta), clean(profile.nomor_induk)]]
+      : []),
     ["Instansi", clean(profile?.asal_instansi) || "-"],
     ["Dicetak", format(new Date(), "dd MMMM yyyy, HH:mm", { locale: localeId })],
   ];
@@ -472,10 +476,11 @@ export async function buildArsipPdf(rows, info = {}) {
       ...gayaTabel,
       styles: { ...gayaTabel.styles, fontSize: 10, valign: "top" },
       startY,
-      head: [["No", "Nama", "Jenis", "Asal Instansi", "Periode PKL", "Status"]],
+      head: [["No", "Nama", "No. Induk", "Jenis", "Asal Instansi", "Periode PKL", "Status"]],
       body: rows.map((p, n) => [
         n + 1,
         clean(p.nama_lengkap) || "-",
+        clean(p.nomor_induk) || "-",
         clean(p.jenis_peserta) || "-",
         clean(p.asal_instansi) || "-",
         clean(teksPeriode(p.periode_mulai, p.periode_selesai)),
@@ -484,10 +489,11 @@ export async function buildArsipPdf(rows, info = {}) {
       columnStyles: {
         0: { cellWidth: 10, halign: "center" },
         1: { cellWidth: "auto" },
-        2: { cellWidth: 22, halign: "center" },
-        3: { cellWidth: 38 },
-        4: { cellWidth: 40 },
-        5: { cellWidth: 17, halign: "center" },
+        2: { cellWidth: 26, halign: "center" },
+        3: { cellWidth: 20, halign: "center" },
+        4: { cellWidth: 32 },
+        5: { cellWidth: 36 },
+        6: { cellWidth: 17, halign: "center" },
       },
     });
   }

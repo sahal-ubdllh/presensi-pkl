@@ -24,6 +24,7 @@ export async function buildArsipExcel(rows, info = {}) {
   const kolom = [
     ["No", 6],
     ["Nama", 32],
+    ["NIS/NIM/NPM", 18],
     ["Email", 34],
     ["Jenis", 12],
     ["Asal Instansi", 34],
@@ -65,6 +66,7 @@ export async function buildArsipExcel(rows, info = {}) {
     r.values = [
       n + 1,
       p.nama_lengkap || "-",
+      p.nomor_induk || "-",
       p.email || "-",
       p.jenis_peserta || "-",
       p.asal_instansi || "-",
@@ -72,10 +74,10 @@ export async function buildArsipExcel(rows, info = {}) {
       keTanggal(p.periode_selesai),
       (p.status_akun || "aktif") === "selesai" ? "Selesai" : "Aktif",
     ];
-    r.getCell(6).numFmt = "dd-mm-yyyy";
     r.getCell(7).numFmt = "dd-mm-yyyy";
-    [1, 4, 6, 7, 8].forEach((k) => (r.getCell(k).alignment = { horizontal: "center", vertical: "top" }));
-    [2, 3, 5].forEach((k) => (r.getCell(k).alignment = { vertical: "top", wrapText: true }));
+    r.getCell(8).numFmt = "dd-mm-yyyy";
+    [1, 3, 5, 7, 8, 9].forEach((k) => (r.getCell(k).alignment = { horizontal: "center", vertical: "top" }));
+    [2, 4, 6].forEach((k) => (r.getCell(k).alignment = { vertical: "top", wrapText: true }));
   });
 
   const akhir = 7 + Math.max(rows.length, 0);

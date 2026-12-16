@@ -17,6 +17,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { callAdminUsers } from "../lib/adminUsers";
 import { teksPeriode, hariIniWIB } from "../utils/periode";
+import { labelNomorInduk } from "../utils/nomorInduk";
 import toast from "react-hot-toast";
 import AvatarUser from "../components/AvatarUser";
 import KonfirmasiDialog from "../components/KonfirmasiDialog";
@@ -49,10 +50,15 @@ export default function ManageUsers() {
     nama_lengkap: "",
     jenis_peserta: "Mahasiswa",
     asal_instansi: "",
+    nomor_induk: "",
+    kirim_konfirmasi: true,
     role: "peserta",
     periode_mulai: hariIniWIB(),
     periode_selesai: "",
   });
+  // Id akun yang emailnya belum dikonfirmasi, dan akun yang sedang dikirimi ulang
+  const [belumKonfirmasi, setBelumKonfirmasi] = useState(() => new Set());
+  const [mengirimUlang, setMengirimUlang] = useState(null);
   // Ubah periode PKL peserta
   const [periodeTarget, setPeriodeTarget] = useState(null);
   const [periodeForm, setPeriodeForm] = useState({ mulai: "", selesai: "" });
@@ -67,6 +73,7 @@ export default function ManageUsers() {
     nama_lengkap: "",
     jenis_peserta: "Mahasiswa",
     asal_instansi: "",
+    nomor_induk: "",
   });
   const [editSaving, setEditSaving] = useState(false);
   // Pemeriksaan email langsung saat mengetik
@@ -77,6 +84,28 @@ export default function ManageUsers() {
   const kuotaPeriode = useCekKuota();
   // Cek kuota untuk surat pengajuan (tanpa membuat akun)
   const [cekKuotaBuka, setCekKuotaBuka] = useState(false);
+
+  // Daftar akun yang belum klik tautan konfirmasi (gagal dimuat = tanpa penanda)
+  const muatStatusKonfirmasi = async () => {
+    try {
+      const res = await callAdminUsers({ action: "status_konfirmasi" });
+      setBelumKonfirmasi(new Set(res?.belum || []));
+    } catch {
+      /* penanda hanya pelengkap */
+    }
+  };
+
+  const kirimUlang = async (user) => {
+    setMengirimUlang(user.id);
+    try {
+      await callAdminUsers({ action: "kirim_ulang_konfirmasi", id: user.id });
+      toast.success(`Email konfirmasi dikirim ulang ke ${user.email}`);
+    } catch (err) {
+      toast.error(err.message || "Gagal mengirim ulang email");
+    } finally {
+      setMengirimUlang(null);
+    }
+  };
 
   // Fetch users berdasarkan tab yang aktif
   useEffect(() => {
@@ -92,6 +121,7 @@ export default function ManageUsers() {
 
         if (error) throw error;
         setUsers(data || []);
+        muatStatusKonfirmasi();
       } catch (err) {
         console.error(err);
         toast.error(`Gagal memuat daftar ${activeTab}`);
@@ -110,11 +140,21 @@ export default function ManageUsers() {
 
     try {
       // Akun dibuat di server (Edge Function), sesi admin tidak tertimpa
-      await callAdminUsers({ action: "create", ...newUser });
+      const hasil = await callAdminUsers({ action: "create", ...newUser });
 
-      toast.success(
-        `${newUser.role === "pembimbing" ? "Pembimbing" : "Peserta"} berhasil ditambahkan!`,
-      );
+      const jenisAkun = newUser.role === "pembimbing" ? "Pembimbing" : "Peserta";
+      if (hasil?.email_terkirim === false) {
+        toast.error(
+          `${jenisAkun} ditambahkan, tetapi email konfirmasi gagal dikirim (${hasil.pesan_email || "tidak diketahui"}). Gunakan "Kirim ulang".`,
+          { duration: 8000 },
+        );
+      } else if (hasil?.email_terkirim) {
+        toast.success(
+          `${jenisAkun} ditambahkan. Email konfirmasi dikirim ke ${newUser.email.trim()}.`,
+        );
+      } else {
+        toast.success(`${jenisAkun} berhasil ditambahkan!`);
+      }
       setShowModal(false);
       cekTambah.atur();
       kuotaTambah.atur();
@@ -124,12 +164,15 @@ export default function ManageUsers() {
         nama_lengkap: "",
         jenis_peserta: "Mahasiswa",
         asal_instansi: "",
+        nomor_induk: "",
+        kirim_konfirmasi: true,
         role: activeTab === "peserta" ? "peserta" : "pembimbing",
         periode_mulai: hariIniWIB(),
         periode_selesai: "",
       });
 
       // Refresh list setelah delay singkat agar trigger DB selesai
+      muatStatusKonfirmasi();
       setTimeout(() => {
         const fetchUsers = async () => {
           const { data } = await supabase
@@ -233,6 +276,7 @@ export default function ManageUsers() {
       nama_lengkap: user.nama_lengkap || "",
       jenis_peserta: user.jenis_peserta || "Mahasiswa",
       asal_instansi: user.asal_instansi || "",
+      nomor_induk: user.nomor_induk || "",
     });
   };
 
@@ -264,6 +308,7 @@ export default function ManageUsers() {
                   ? {
                       jenis_peserta: editForm.jenis_peserta,
                       asal_instansi: editForm.asal_instansi.trim(),
+                      nomor_induk: editForm.nomor_induk.trim() || null,
                     }
                   : {}),
               }
@@ -322,7 +367,8 @@ export default function ManageUsers() {
   const filteredUsers = users.filter(
     (u) =>
       u.nama_lengkap?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      u.email?.toLowerCase().includes(searchTerm.toLowerCase()),
+      u.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      u.nomor_induk?.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   const peranTab = activeTab === "peserta" ? "Peserta" : "Pembimbing";
@@ -469,9 +515,27 @@ export default function ManageUsers() {
                     <p className="truncate text-xs text-[#0c2d48]/60">
                       {user.email}
                     </p>
+                    {belumKonfirmasi.has(user.id) && (
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] font-medium text-amber-700">
+                        Menunggu konfirmasi email
+                        <button
+                          type="button"
+                          onClick={() => kirimUlang(user)}
+                          disabled={mengirimUlang === user.id}
+                          className="underline underline-offset-2 hover:text-amber-900 disabled:opacity-60"
+                        >
+                          {mengirimUlang === user.id ? "Mengirim..." : "Kirim ulang"}
+                        </button>
+                      </p>
+                    )}
                     {(user.jenis_peserta || user.asal_instansi) && (
                       <p className="mt-0.5 truncate text-[11px] text-[#0c2d48]/45">
-                        {[user.jenis_peserta, user.asal_instansi]
+                        {[
+                          user.jenis_peserta,
+                          user.asal_instansi,
+                          user.nomor_induk &&
+                            `${labelNomorInduk(user.jenis_peserta)} ${user.nomor_induk}`,
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
@@ -843,6 +907,31 @@ export default function ManageUsers() {
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>
+                  <div className="col-span-2">
+                    <label htmlFor="u-nomor" className={labelCls}>
+                      {labelNomorInduk(newUser.jenis_peserta, true)}
+                    </label>
+                    <input
+                      id="u-nomor"
+                      required
+                      type="text"
+                      inputMode="text"
+                      maxLength={30}
+                      value={newUser.nomor_induk}
+                      onChange={(e) =>
+                        setNewUser({
+                          ...newUser,
+                          nomor_induk: e.target.value,
+                        })
+                      }
+                      placeholder={
+                        newUser.jenis_peserta === "Siswa"
+                          ? "Nomor induk siswa"
+                          : "Nomor induk mahasiswa"
+                      }
+                      className={`${INPUT_CLS} h-11`}
+                    />
+                  </div>
                   <div>
                     <label htmlFor="u-mulai" className={labelCls}>
                       Mulai PKL
@@ -893,6 +982,25 @@ export default function ManageUsers() {
                   </p>
                 </div>
               )}
+
+              <label className="flex items-start gap-2 text-sm text-[#0c2d48]">
+                <input
+                  type="checkbox"
+                  checked={newUser.kirim_konfirmasi}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, kirim_konfirmasi: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                />
+                <span>
+                  Kirim email konfirmasi ke alamat ini
+                  <span className="block text-xs text-[#0c2d48]/60">
+                    Pengguna harus mengklik tautan di email lalu bisa langsung
+                    masuk. Hilangkan centang bila email tidak aktif; akun
+                    langsung dapat dipakai.
+                  </span>
+                </span>
+              </label>
 
               <button
                 type="submit"
@@ -1006,6 +1114,25 @@ export default function ManageUsers() {
                         })
                       }
                       placeholder="Sekolah / universitas"
+                      className={`${INPUT_CLS} h-11`}
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label htmlFor="e-nomor" className={labelCls}>
+                      {labelNomorInduk(editForm.jenis_peserta, true)}
+                    </label>
+                    <input
+                      id="e-nomor"
+                      type="text"
+                      maxLength={30}
+                      value={editForm.nomor_induk}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          nomor_induk: e.target.value,
+                        })
+                      }
+                      placeholder="Boleh dikosongkan untuk akun lama"
                       className={`${INPUT_CLS} h-11`}
                     />
                   </div>

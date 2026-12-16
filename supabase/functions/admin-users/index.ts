@@ -3,6 +3,9 @@
 // "reactivate" (aktifkan kembali), "update_periode" (ubah periode PKL), "reset_password",
 // "cek_email" (apakah email sudah dipakai), "update_profil" (ubah email/nama/instansi),
 // dan "cek_kuota" (sisa kuota peserta PKL pada suatu periode; maksimal 25 peserta per hari).
+// Konfirmasi email: "create" mengirim email konfirmasi (kirim_konfirmasi, default true);
+// "kirim_ulang_konfirmasi" mengirim ulang; "status_konfirmasi" daftar id yang belum konfirmasi.
+// Secret opsional APP_URL = alamat aplikasi tujuan setelah tautan konfirmasi diklik.
 // Hanya boleh dipanggil oleh user dengan role 'admin' di public.users.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -29,6 +32,8 @@ const cekPeriode = (mulai: string | null, selesai: string | null) => {
   return null;
 };
 
+// Nomor induk peserta (NIS/NIM/NPM)
+const POLA_NOMOR_INDUK = /^[0-9A-Za-z./-]{3,30}$/;
 const FORMAT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Escape karakter khusus LIKE agar pencarian email memakai pencocokan persis (tanpa beda huruf)
 const polaEmail = (e: string) => e.replace(/[\\%_]/g, (c) => "\\" + c);
@@ -87,6 +92,16 @@ Deno.serve(async (req) => {
 
   // 2) Wajib admin (dicek dengan service role, bukan dari metadata)
   const admin = createClient(url, service);
+  // Klien tanpa sesi, khusus untuk mengirim email konfirmasi lewat SMTP proyek
+  const publik = createClient(url, anon);
+  const APP_URL = Deno.env.get("APP_URL") || undefined;
+  // Kembalikan pesan galat, atau null bila email terkirim
+  const kirimKonfirmasi = async (email: string): Promise<string | null> => {
+    const { error } = await publik.auth.resend({
+      type: "signup", email, options: APP_URL ? { emailRedirectTo: APP_URL } : undefined,
+    });
+    return error ? error.message : null;
+  };
   const { data: me } = await admin
     .from("users").select("role").eq("id", user.id).single();
   if (me?.role !== "admin") return json({ error: "Hanya admin yang diizinkan" }, 403);
@@ -101,7 +116,17 @@ Deno.serve(async (req) => {
     if (kecualiId) q = q.neq("id", kecualiId);
     const { count, error } = await q;
     if (error) throw new Error(error.message);
-    return (count ?? 0) > 0;
+    if ((count ?? 0) > 0) return true;
+    // Cek juga sistem login (Auth): akun yang barisnya sudah dihapus dari tabel users
+    // tetap memblokir email yang sama di Auth.
+    const kecil = email.trim().toLowerCase();
+    for (let hal = 1; hal <= 10; hal++) {
+      const { data, error: e2 } = await admin.auth.admin.listUsers({ page: hal, perPage: 1000 });
+      if (e2) throw new Error(e2.message);
+      if (data.users.some((u) => String(u.email ?? "").toLowerCase() === kecil && u.id !== kecualiId)) return true;
+      if (data.users.length < 1000) break;
+    }
+    return false;
   };
 
   // Hitung kuota peserta untuk periode tertentu (abaikan akun `kecualiId`, mis. yang sedang diedit)
@@ -161,6 +186,8 @@ Deno.serve(async (req) => {
     const role = String(payload.role ?? "peserta");
     const jenis = payload.jenis_peserta ?? null;
     const instansi = payload.asal_instansi ?? null;
+    const nomor = String(payload.nomor_induk ?? "").trim();
+    const kirim = payload.kirim_konfirmasi !== false; // default: wajib konfirmasi email
     const mulai = payload.periode_mulai ? String(payload.periode_mulai) : null;
     const selesai = payload.periode_selesai ? String(payload.periode_selesai) : null;
 
@@ -171,6 +198,9 @@ Deno.serve(async (req) => {
     if (role === "peserta") {
       const e = cekPeriode(mulai, selesai);
       if (e) return json({ error: e }, 400);
+      if (!POLA_NOMOR_INDUK.test(nomor)) {
+        return json({ error: `${jenis === "Siswa" ? "NIS" : "NIM/NPM"} wajib diisi (3-30 karakter: huruf, angka, titik, garis miring, atau strip)` }, 400);
+      }
     }
 
     try {
@@ -189,16 +219,22 @@ Deno.serve(async (req) => {
     }
 
     const { data, error } = await admin.auth.admin.createUser({
-      email, password, email_confirm: true,
+      email, password, email_confirm: !kirim,
       user_metadata: { nama_lengkap: nama, jenis_peserta: jenis },
     });
-    if (error || !data.user) return json({ error: error?.message ?? "Gagal membuat akun" }, 400);
+    if (error || !data.user) {
+      const msg = error?.message ?? "Gagal membuat akun";
+      return json({ error: /already been registered/i.test(msg)
+        ? "Email sudah terdaftar di sistem login. Jika akun lamanya sudah tidak dipakai, hapus dulu di Supabase (Authentication > Users)."
+        : msg }, 400);
+    }
 
     // Trigger signup membuat baris 'peserta'; service role boleh menetapkan role sebenarnya.
     const { error: dbErr } = await admin.from("users").upsert({
       id: data.user.id, email, nama_lengkap: nama,
       jenis_peserta: role === "peserta" ? jenis : null,
       asal_instansi: role === "peserta" ? instansi : null,
+      nomor_induk: role === "peserta" ? nomor : null,
       periode_mulai: role === "peserta" ? mulai : null,
       periode_selesai: role === "peserta" ? selesai : null,
       status_akun: "aktif",
@@ -208,7 +244,38 @@ Deno.serve(async (req) => {
       await admin.auth.admin.deleteUser(data.user.id); // batalkan agar tidak setengah jadi
       return json({ error: "Gagal menyimpan profil: " + dbErr.message }, 400);
     }
-    return json({ ok: true, id: data.user.id });
+    if (!kirim) return json({ ok: true, id: data.user.id, email_terkirim: null });
+    // Akun tetap dibuat walau email gagal terkirim; admin bisa memakai "Kirim ulang".
+    const gagal = await kirimKonfirmasi(email);
+    return json({ ok: true, id: data.user.id, email_terkirim: !gagal, pesan_email: gagal });
+  }
+
+  // ---------- KIRIM ULANG KONFIRMASI ----------
+  if (payload.action === "kirim_ulang_konfirmasi") {
+    const id = String(payload.id ?? "");
+    if (!id) return json({ error: "id wajib" }, 400);
+    const { data: au, error: auErr } = await admin.auth.admin.getUserById(id);
+    if (auErr || !au?.user) return json({ error: "User tidak ditemukan" }, 404);
+    if (au.user.email_confirmed_at) return json({ error: "Email sudah dikonfirmasi." }, 400);
+    const gagal = await kirimKonfirmasi(String(au.user.email));
+    if (gagal) return json({ error: "Email gagal dikirim: " + gagal }, 400);
+    return json({ ok: true });
+  }
+
+  // ---------- STATUS KONFIRMASI ----------
+  if (payload.action === "status_konfirmasi") {
+    const belum: string[] = [];
+    try {
+      for (let hal = 1; hal <= 10; hal++) {
+        const { data, error } = await admin.auth.admin.listUsers({ page: hal, perPage: 1000 });
+        if (error) throw error;
+        for (const u of data.users) if (!u.email_confirmed_at) belum.push(u.id);
+        if (data.users.length < 1000) break;
+      }
+    } catch (e) {
+      return json({ error: "Gagal membaca status konfirmasi: " + (e as Error).message }, 500);
+    }
+    return json({ belum });
   }
 
   // ---------- DEACTIVATE ----------
@@ -325,6 +392,9 @@ Deno.serve(async (req) => {
     if (!target || target.role === "deleted") return json({ error: "User tidak ditemukan" }, 404);
 
     const emailBerubah = email !== String(target.email ?? "").toLowerCase();
+    // Akun yang belum konfirmasi tetap belum konfirmasi bila emailnya diganti
+    const { data: au } = await admin.auth.admin.getUserById(id);
+    const belumKonfirmasi = !!au?.user && !au.user.email_confirmed_at;
     if (emailBerubah) {
       try {
         if (await emailDipakai(email, id)) return json({ error: "Email sudah dipakai akun lain." }, 400);
@@ -339,22 +409,31 @@ Deno.serve(async (req) => {
       const jenis = String(payload.jenis_peserta ?? "");
       if (!instansi) return json({ error: "Instansi wajib diisi" }, 400);
       if (!["Mahasiswa", "Siswa"].includes(jenis)) return json({ error: "Jenis peserta tidak valid" }, 400);
+      const nomor = String(payload.nomor_induk ?? "").trim();
+      if (nomor && !POLA_NOMOR_INDUK.test(nomor)) {
+        return json({ error: "Nomor induk tidak valid (3-30 karakter: huruf, angka, titik, garis miring, atau strip)" }, 400);
+      }
       perubahan.asal_instansi = instansi;
       perubahan.jenis_peserta = jenis;
+      perubahan.nomor_induk = nomor || null;
     }
 
     // 1) Ubah email di Auth lebih dulu (email_confirm: tidak perlu verifikasi ulang)
     if (emailBerubah) {
-      const { error: authErr } = await admin.auth.admin.updateUserById(id, { email, email_confirm: true });
+      const { error: authErr } = await admin.auth.admin.updateUserById(id, { email, email_confirm: !belumKonfirmasi });
       if (authErr) return json({ error: "Gagal mengubah email: " + authErr.message }, 400);
     }
     // 2) Simpan di tabel users; bila gagal, kembalikan email di Auth agar konsisten
     const { error: dbErr } = await admin.from("users").update(perubahan).eq("id", id);
     if (dbErr) {
       if (emailBerubah) {
-        await admin.auth.admin.updateUserById(id, { email: String(target.email), email_confirm: true });
+        await admin.auth.admin.updateUserById(id, { email: String(target.email), email_confirm: !belumKonfirmasi });
       }
       return json({ error: "Gagal menyimpan data akun: " + dbErr.message }, 400);
+    }
+    if (emailBerubah && belumKonfirmasi) {
+      const gagal = await kirimKonfirmasi(email);
+      return json({ ok: true, email_terkirim: !gagal, pesan_email: gagal });
     }
     return json({ ok: true });
   }
