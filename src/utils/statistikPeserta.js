@@ -5,8 +5,12 @@
 // (hadir/izin/sakit; presensi yang masih menunggu atau ditolak tidak menjadi tanda mulai),
 // bukan dari awal bulan.
 
+import { LIBUR_NASIONAL } from "./hariLibur";
+
 const pad = (n) => String(n).padStart(2, "0");
 const STATUS_MULAI = ["hadir", "terlambat", "izin", "sakit"]; // "terlambat" tetap dihitung hadir
+
+const kunciTanggal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 export const rentangBulan = (year, month) => {
   const lastDate = new Date(year, month + 1, 0).getDate();
@@ -29,7 +33,7 @@ export const hariKerjaAntara = (dari, sampai) => {
   let total = 0;
   while (c <= end) {
     const h = c.getDay();
-    if (h !== 0 && h !== 6) total++;
+    if (h !== 0 && h !== 6 && !LIBUR_NASIONAL[kunciTanggal(c)]) total++;
     c.setDate(c.getDate() + 1);
   }
   return total;
@@ -46,7 +50,28 @@ export const hitungHariKerja = (year, month, today = new Date(), mulai = null) =
   return dari > sampai ? 0 : hariKerjaAntara(dari, sampai);
 };
 
-const kunciTanggal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// Kalender satu bulan penuh (tanggal 1 sampai akhir bulan) untuk tampilan Tabel, sama untuk semua peserta.
+// jenis: "status" (ada presensi atau alfa) | "libur" (Sabtu/Minggu/libur nasional)
+//        | "sebelum" (belum mulai presensi) | "akan" (setelah hari ini)
+// mulaiPkl: tanggal awal PKL resmi (periode_mulai), ditandai pada tanggal yang sama.
+export const susunKalenderBulan = ({ year, month, today = new Date(), mulai, mulaiPkl, harian }) => {
+  const jumlah = new Date(year, month + 1, 0).getDate();
+  const hariIni = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const hasil = [];
+  for (let n = 1; n <= jumlah; n++) {
+    const d = new Date(year, month, n);
+    const t = kunciTanggal(d);
+    const dow = d.getDay();
+    const hariLibur = dow === 0 || dow === 6 ? (dow === 0 ? "Minggu" : "Sabtu") : LIBUR_NASIONAL[t] || null;
+    const base = { tanggal: t, hariKe: dow, awalPkl: t === mulaiPkl };
+    if (harian.has(t)) hasil.push({ ...base, jenis: "status", status: harian.get(t) });
+    else if (d > hariIni) hasil.push({ ...base, jenis: hariLibur ? "libur" : "akan", ket: hariLibur });
+    else if (hariLibur) hasil.push({ ...base, jenis: "libur", ket: hariLibur });
+    else if (!mulai || t < mulai) hasil.push({ ...base, jenis: "sebelum" });
+    else hasil.push({ ...base, jenis: "status", status: "alfa" });
+  }
+  return hasil;
+};
 
 // Daftar hari untuk rekap bergambar lingkaran: satu entri per hari kerja (Senin-Jumat) sejak mulai
 // presensi sampai hari ini (atau akhir bulan), ditambah hari lain yang ada presensinya.
@@ -61,7 +86,7 @@ export const susunHariRekap = ({ year, month, today = new Date(), mulai, harian 
   const c = new Date(dari.getFullYear(), dari.getMonth(), dari.getDate());
   while (c <= sampai) {
     const h = c.getDay();
-    if (h !== 0 && h !== 6) tanggal.add(kunciTanggal(c));
+    if (h !== 0 && h !== 6 && !LIBUR_NASIONAL[kunciTanggal(c)]) tanggal.add(kunciTanggal(c));
     c.setDate(c.getDate() + 1);
   }
   return [...tanggal].sort().map((t) => ({ tanggal: t, status: harian.get(t) || "alfa" }));
@@ -133,6 +158,10 @@ export function hitungStatistik({ peserta, presensi, kegiatan, year, month, toda
       persen,
       terakhir: u.terakhir,
       kegiatan: u.kegiatan,
+      mulaiPkl: p.periode_mulai || null,
+      kalender: susunKalenderBulan({
+        year, month, today, mulai: belumMulai ? null : u.mulai, mulaiPkl: p.periode_mulai || null, harian: u.harian,
+      }),
       hari: belumMulai
         ? []
         : susunHariRekap({ year, month, today, mulai: parseTanggal(u.mulai), harian: u.harian }),

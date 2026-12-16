@@ -70,7 +70,7 @@ export default function StatistikPeserta() {
         fetchAll(() =>
           supabase
             .from("users")
-            .select("id, nama_lengkap, asal_instansi, jenis_peserta, foto_profil")
+            .select("id, nama_lengkap, asal_instansi, jenis_peserta, foto_profil, periode_mulai")
             .eq("role", "peserta")
             .or("status_akun.is.null,status_akun.eq.aktif") // hanya peserta yang masih aktif
             .order("nama_lengkap"),
@@ -349,8 +349,9 @@ function Mini({ nilai, label, warna: w, awal }) {
   );
 }
 
-// Tampilan Tabel: satu baris per peserta, satu lingkaran per hari kerja (angka = tanggal)
+// Tampilan Tabel: satu baris per peserta, kalender penuh tanggal 1 sampai akhir bulan (sama untuk semua peserta)
 function TabelRekap({ daftar }) {
+  const kisi = { gridTemplateColumns: `repeat(${daftar[0]?.kalender.length ?? 31}, 1.5rem)`, width: "max-content" };
   return (
     <div className="mt-4 overflow-hidden rounded-2xl border border-primary-100 bg-white shadow-kartu">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-primary-100 px-4 py-3 text-xs text-[#0c2d48]/70">
@@ -361,7 +362,14 @@ function TabelRekap({ daftar }) {
             {s.label}
           </span>
         ))}
-        <span className="text-[#0c2d48]/55">Angka pada lingkaran adalah tanggal.</span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="h-3 w-3 rounded-full bg-slate-300" />
+          Libur
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="h-3 w-3 rounded-full bg-primary-700 ring-2 ring-[#0c2d48] ring-offset-1" />
+          Awal PKL
+        </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
@@ -369,7 +377,22 @@ function TabelRekap({ daftar }) {
             <tr className="border-b border-primary-100 text-xs text-[#0c2d48]/65">
               <th scope="col" className="w-10 px-4 py-2.5 font-semibold">No</th>
               <th scope="col" className="px-2 py-2.5 font-semibold">Nama</th>
-              <th scope="col" className="px-2 py-2.5 font-semibold">Kehadiran per hari</th>
+              <th scope="col" className="px-2 py-2.5 font-semibold">
+                <div className="mb-1">Kehadiran per hari</div>
+                <div className="grid gap-1" style={kisi}>
+                  {(daftar[0]?.kalender ?? []).map((k) => (
+                    <div
+                      key={k.tanggal}
+                      className={`text-center font-mono text-[10px] leading-tight tabular-nums ${
+                        k.hariKe === 0 || k.hariKe === 6 || k.ket ? "text-rose-600" : "text-[#0c2d48]/70"
+                      }`}
+                    >
+                      <span className="block font-normal opacity-70">{"MSSRKJS"[k.hariKe]}</span>
+                      {Number(k.tanggal.slice(8, 10))}
+                    </div>
+                  ))}
+                </div>
+              </th>
               <th scope="col" className="hidden whitespace-nowrap px-4 py-2.5 font-semibold sm:table-cell">Rekap</th>
             </tr>
           </thead>
@@ -382,6 +405,11 @@ function TabelRekap({ daftar }) {
                   <p className="mt-0.5 text-xs text-[#0c2d48]/60">
                     {[p.jenis_peserta, p.asal_instansi].filter(Boolean).join(" · ") || "-"}
                   </p>
+                  {p.mulaiPkl && (
+                    <p className="mt-0.5 text-xs text-[#0c2d48]/60">
+                      Mulai PKL {format(new Date(`${p.mulaiPkl}T00:00:00`), "d MMM yyyy", { locale: localeId })}
+                    </p>
+                  )}
                   {p.hari.length > 0 && (
                     <p className="mt-1 text-xs text-[#0c2d48]/70 sm:hidden">
                       <span className="font-mono font-semibold tabular-nums" style={{ color: warna(p.persen) }}>
@@ -392,28 +420,35 @@ function TabelRekap({ daftar }) {
                   )}
                 </td>
                 <td className="px-2 py-3">
-                  {p.hari.length === 0 ? (
-                    <span className="text-xs text-[#0c2d48]/55">
-                      {p.mulai ? "Belum mulai di bulan ini" : "Belum pernah presensi"}
-                    </span>
-                  ) : (
-                    <ul className="flex flex-wrap gap-1">
-                      {p.hari.map((h) => {
-                        const st = STATUS_HARI[h.status];
-                        const nama = format(new Date(`${h.tanggal}T00:00:00`), "EEEE, d MMM", { locale: localeId });
-                        return (
-                          <li
-                            key={h.tanggal}
-                            title={`${nama}: ${st.label}`}
-                            aria-label={`${nama}: ${st.label}`}
-                            className="flex h-6 w-6 items-center justify-center rounded-full font-mono text-[10px] font-bold tabular-nums text-white"
-                            style={{ backgroundColor: st.warna }}
+                  <ul className="grid gap-1" style={kisi}>
+                    {p.kalender.map((k) => {
+                      const nama = format(new Date(`${k.tanggal}T00:00:00`), "EEEE, d MMM", { locale: localeId });
+                      const st = k.jenis === "status" ? STATUS_HARI[k.status] : null;
+                      const ket = st ? st.label : k.jenis === "libur" ? `Libur (${k.ket})` : k.jenis === "akan" ? "Belum tiba" : "Belum mulai presensi";
+                      const awal = k.awalPkl ? " · Awal PKL" : "";
+                      return (
+                        <li
+                          key={k.tanggal}
+                          title={`${nama}: ${ket}${awal}`}
+                          aria-label={`${nama}: ${ket}${awal}`}
+                          className="flex h-6 items-center justify-center"
+                        >
+                          <span
+                            className={`flex h-5 w-5 items-center justify-center rounded-full font-mono text-[9px] font-bold text-white ${
+                              k.awalPkl ? "ring-2 ring-[#0c2d48] ring-offset-1" : ""
+                            } ${k.jenis === "libur" ? "bg-slate-300" : k.jenis === "status" ? "" : "bg-primary-100/70"}`}
+                            style={st ? { backgroundColor: st.warna } : undefined}
                           >
-                            {Number(h.tanggal.slice(8, 10))}
-                          </li>
-                        );
-                      })}
-                    </ul>
+                            {k.awalPkl ? "▶" : ""}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {p.hari.length === 0 && (
+                    <p className="mt-1 text-xs text-[#0c2d48]/55">
+                      {p.mulai ? "Belum mulai di bulan ini" : "Belum pernah presensi"}
+                    </p>
                   )}
                 </td>
                 <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-[#0c2d48]/70 sm:table-cell">
