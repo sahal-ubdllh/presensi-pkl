@@ -6,7 +6,7 @@
 // Konfirmasi email: "create" mengirim email konfirmasi (kirim_konfirmasi, default true);
 // "kirim_ulang_konfirmasi" mengirim ulang; "status_konfirmasi" daftar id yang belum konfirmasi.
 // Secret opsional APP_URL = alamat aplikasi tujuan setelah tautan konfirmasi diklik.
-// Hanya boleh dipanggil oleh user dengan role 'admin' di public.users.
+// Hanya boleh dipanggil oleh user dengan role 'admin' di public.users (pengecualian: pembimbing boleh "cek_kuota").
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -104,10 +104,11 @@ Deno.serve(async (req) => {
   };
   const { data: me } = await admin
     .from("users").select("role").eq("id", user.id).single();
-  if (me?.role !== "admin") return json({ error: "Hanya admin yang diizinkan" }, 403);
-
   let payload: any;
   try { payload = await req.json(); } catch { return json({ error: "Body tidak valid" }, 400); }
+  // Admin boleh semua aksi. Pembimbing hanya boleh memeriksa kuota (hanya-baca, tidak mengubah data).
+  const bolehPembimbing = me?.role === "pembimbing" && payload.action === "cek_kuota";
+  if (me?.role !== "admin" && !bolehPembimbing) return json({ error: "Hanya admin yang diizinkan" }, 403);
 
   // Cari akun lain yang sudah memakai email ini (abaikan akun `kecualiId`)
   const emailDipakai = async (email: string, kecualiId: string | null) => {

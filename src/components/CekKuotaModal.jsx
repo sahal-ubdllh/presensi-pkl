@@ -108,14 +108,16 @@ export default function CekKuotaModal({ onTutup, onLanjut }) {
         </div>
 
         <div className="mt-5 grid gap-2">
-          <button
-            type="button"
-            disabled={h.status !== "ok"}
-            onClick={() => onLanjut(mulai, selesai)}
-            className="h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-50"
-          >
-            Lanjut buat akun
-          </button>
+          {onLanjut && (
+            <button
+              type="button"
+              disabled={h.status !== "ok"}
+              onClick={() => onLanjut(mulai, selesai)}
+              className="h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-50"
+            >
+              Lanjut buat akun
+            </button>
+          )}
           <button
             type="button"
             onClick={onTutup}

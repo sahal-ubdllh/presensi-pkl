@@ -1,13 +1,14 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import AvatarUser from "../components/AvatarUser";
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Search, ChevronLeft, ChevronRight, LayoutGrid, Table as IkonTabel } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, LayoutGrid, Table as IkonTabel, CalendarSearch } from "lucide-react";
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { supabase } from "../lib/supabase";
 import { hitungStatistik, rentangBulan } from "../utils/statistikPeserta";
 import toast from "react-hot-toast";
 import DashboardLayout from "../components/DashboardLayout";
+import CekKuotaModal from "../components/CekKuotaModal";
 import { FONT, TINTA, WARNA, LATAR_KONTUR, PITA_LOGO, INPUT_CLS } from "../utils/tema";
 
 // Ambil semua baris (Supabase membatasi 1000 baris per permintaan)
@@ -47,6 +48,7 @@ export default function StatistikPeserta() {
   const sekarang = new Date();
   const [bulan, setBulan] = useState({ year: sekarang.getFullYear(), month: sekarang.getMonth() });
   const [data, setData] = useState(null);
+  const [cekKuotaBuka, setCekKuotaBuka] = useState(false);
   const [loading, setLoading] = useState(true);
   const [cari, setCari] = useState("");
   const [urut, setUrut] = useState("nama");
@@ -150,6 +152,14 @@ export default function StatistikPeserta() {
               <p className="mt-2 text-[15px] text-[#0c2d48]/70">
                 Kehadiran dan kegiatan tiap peserta PKL.
               </p>
+              <button
+                type="button"
+                onClick={() => setCekKuotaBuka(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary-700 ring-1 ring-primary-200 transition hover:bg-primary-50"
+              >
+                <CalendarSearch className="h-4 w-4" />
+                Cek kuota PKL
+              </button>
             </div>
 
             {/* Pemilih bulan */}
@@ -323,6 +333,7 @@ export default function StatistikPeserta() {
           )}
         </div>
       </div>
+      {cekKuotaBuka && <CekKuotaModal onTutup={() => setCekKuotaBuka(false)} />}
     </DashboardLayout>
   );
 }
