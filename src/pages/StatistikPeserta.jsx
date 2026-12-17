@@ -9,6 +9,7 @@ import { hitungStatistik, rentangBulan } from "../utils/statistikPeserta";
 import toast from "react-hot-toast";
 import DashboardLayout from "../components/DashboardLayout";
 import CekKuotaModal from "../components/CekKuotaModal";
+import UnduhStatistik from "../components/UnduhStatistik";
 import { FONT, TINTA, WARNA, LATAR_KONTUR, PITA_LOGO, INPUT_CLS } from "../utils/tema";
 
 // Ambil semua baris (Supabase membatasi 1000 baris per permintaan)
@@ -35,12 +36,13 @@ const STATUS_HARI = {
   izin: { label: "Izin", warna: WARNA.ochre },
 };
 
-const KUNCI_TAMPILAN = "sigap.statistik.tampilan";
+// Kunci baru (v2) agar semua pengguna mulai dari tampilan Tabel sebagai tampilan utama
+const KUNCI_TAMPILAN = "sigap.statistik.tampilan.v2";
 const bacaTampilan = () => {
   try {
-    return localStorage.getItem(KUNCI_TAMPILAN) === "tabel" ? "tabel" : "kartu";
+    return localStorage.getItem(KUNCI_TAMPILAN) === "kartu" ? "kartu" : "tabel";
   } catch {
-    return "kartu";
+    return "tabel";
   }
 };
 
@@ -52,7 +54,7 @@ export default function StatistikPeserta() {
   const [loading, setLoading] = useState(true);
   const [cari, setCari] = useState("");
   const [urut, setUrut] = useState("nama");
-  const [tampilan, setTampilan] = useState(bacaTampilan); // "kartu" | "tabel"
+  const [tampilan, setTampilan] = useState(bacaTampilan); // "tabel" (utama) | "kartu"
   const ubahTampilan = (nilai) => {
     setTampilan(nilai);
     try {
@@ -152,14 +154,17 @@ export default function StatistikPeserta() {
               <p className="mt-2 text-[15px] text-[#0c2d48]/70">
                 Kehadiran dan kegiatan tiap peserta PKL.
               </p>
-              <button
-                type="button"
-                onClick={() => setCekKuotaBuka(true)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary-700 ring-1 ring-primary-200 transition hover:bg-primary-50"
-              >
-                <CalendarSearch className="h-4 w-4" />
-                Cek kuota PKL
-              </button>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCekKuotaBuka(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary-700 ring-1 ring-primary-200 transition hover:bg-primary-50"
+                >
+                  <CalendarSearch className="h-4 w-4" />
+                  Cek kuota PKL
+                </button>
+                <UnduhStatistik bulan={bulan} />
+              </div>
             </div>
 
             {/* Pemilih bulan */}
@@ -233,8 +238,8 @@ export default function StatistikPeserta() {
                   className="grid h-11 grid-cols-2 gap-1 rounded-xl bg-primary-50 p-1 ring-1 ring-primary-100 sm:w-48"
                 >
                   {[
-                    ["kartu", "Kartu", LayoutGrid],
                     ["tabel", "Tabel", IkonTabel],
+                    ["kartu", "Kartu", LayoutGrid],
                   ].map(([nilai, nama, Ikon]) => (
                     <button
                       key={nilai}

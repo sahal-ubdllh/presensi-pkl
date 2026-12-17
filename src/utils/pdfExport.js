@@ -505,3 +505,144 @@ export async function downloadArsipPdf(rows, info) {
   const doc = await buildArsipPdf(rows, info);
   doc.save(`arsip-peserta-pkl_${safeName(info?.tahun || "semua-tahun")}_${format(new Date(), "yyyy-MM-dd")}.pdf`);
 }
+
+// ---------------- Statistik peserta ----------------
+// Kalender kehadiran per bulan (A4 mendatar): satu halaman atau lebih per bulan.
+// laporan: [{ year, month, label, data: { daftar, ringkasan } }]
+const WARNA_STATUS_PDF = { hadir: [46, 125, 50], izin: [178, 106, 0], sakit: [3, 105, 161], alfa: [211, 47, 47] };
+const HURUF_PDF = { hadir: "H", izin: "I", sakit: "S", alfa: "A" };
+
+export async function buildStatistikPdf(laporan) {
+  const [{ jsPDF }, autoTableModule, logo] = await Promise.all([import("jspdf"), import("jspdf-autotable"), muatLogo()]);
+  const autoTable = autoTableModule.default || autoTableModule.autoTable;
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const M = 10;
+  const dicetak = format(new Date(), "dd MMMM yyyy, HH:mm", { locale: localeId });
+
+  laporan.forEach((bln, idx) => {
+    if (idx > 0) doc.addPage();
+    const { daftar, ringkasan } = bln.data;
+    if (logo) {
+      try {
+        doc.addImage(logo, "PNG", M, 8, 16, 16);
+      } catch {
+        /* lewati logo bila tidak terbaca */
+      }
+    }
+    doc.setTextColor(0, 0, 0);
+    doc.setFont(FONT, "bold");
+    doc.setFontSize(12);
+    doc.text("PEMERINTAH KABUPATEN MAJALENGKA - DINAS SOSIAL", M + 20, 13);
+    doc.setFontSize(14);
+    doc.text(`STATISTIK KEHADIRAN PESERTA PKL - ${clean(bln.label).toUpperCase()}`, M + 20, 20);
+    doc.setFont(FONT, "normal");
+    doc.setFontSize(10);
+    doc.text(
+      `${ringkasan.totalPeserta} peserta  |  Rata-rata kehadiran ${ringkasan.rataKehadiran}%  |  ${ringkasan.kegiatanTotal} kegiatan  |  Dicetak ${dicetak}`,
+      M + 20,
+      25.5,
+    );
+    doc.setLineWidth(0.5);
+    doc.line(M, 28, 297 - M, 28);
+    doc.setFontSize(8.5);
+    doc.text("Keterangan: H = Hadir, I = Izin, S = Sakit, A = Alfa, abu-abu = Libur (Sabtu/Minggu/libur nasional), kotak tebal = awal PKL.", M, 32.5);
+
+    if (daftar.length === 0) {
+      doc.setFontSize(11);
+      doc.text("Belum ada peserta pada bulan ini.", M, 42);
+      return;
+    }
+    const jumlahHari = new Date(bln.year, bln.month + 1, 0).getDate();
+    const kal = daftar[0].kalender;
+    const inisial = Array.from({ length: jumlahHari }, (_, n) => "MSSRKJS"[new Date(bln.year, bln.month, n + 1).getDay()]);
+    const awalHari = 3; // kolom No, Nama, Instansi
+    autoTable(doc, {
+      theme: "grid",
+      startY: 35,
+      margin: { left: M, right: M, top: 12, bottom: 14 },
+      styles: { font: FONT, fontSize: 7.5, cellPadding: 0.8, lineColor: [0, 0, 0], lineWidth: 0.15, textColor: [0, 0, 0], valign: "middle", overflow: "ellipsize" },
+      headStyles: { fillColor: [226, 226, 226], textColor: [0, 0, 0], halign: "center", fontStyle: "bold", fontSize: 7 },
+      head: [
+        [
+          { content: "No", rowSpan: 2 },
+          { content: "Nama", rowSpan: 2 },
+          { content: "Asal Instansi", rowSpan: 2 },
+          ...inisial.map((h) => ({ content: h })),
+          { content: "Hadir", rowSpan: 2 },
+          { content: "Izin", rowSpan: 2 },
+          { content: "Sakit", rowSpan: 2 },
+          { content: "Alfa", rowSpan: 2 },
+          { content: "%", rowSpan: 2 },
+        ],
+        kal.map((_, n) => ({ content: String(n + 1) })),
+      ],
+      body: daftar.map((p, i) => [
+        i + 1,
+        clean(p.nama_lengkap) || "-",
+        clean(p.asal_instansi) || "-",
+        ...p.kalender.map((k) => (k.jenis === "status" ? HURUF_PDF[k.status] : k.awalPkl ? "M" : "")),
+        p.hadir,
+        p.izin,
+        p.sakit,
+        p.tidakHadir,
+        p.hariKerja > 0 ? `${p.persen}%` : "-",
+      ]),
+      columnStyles: {
+        0: { cellWidth: 7, halign: "center" },
+        1: { cellWidth: 38 },
+        2: { cellWidth: 36 },
+        ...Object.fromEntries(Array.from({ length: jumlahHari }, (_, n) => [awalHari + n, { cellWidth: 4.5, halign: "center", fontSize: 6.5 }])),
+        [awalHari + jumlahHari]: { cellWidth: 9, halign: "center" },
+        [awalHari + jumlahHari + 1]: { cellWidth: 8, halign: "center" },
+        [awalHari + jumlahHari + 2]: { cellWidth: 8, halign: "center" },
+        [awalHari + jumlahHari + 3]: { cellWidth: 8, halign: "center" },
+        [awalHari + jumlahHari + 4]: { cellWidth: 10, halign: "center" },
+      },
+      didParseCell: (d) => {
+        const k = d.column.index - awalHari;
+        if (k < 0 || k >= jumlahHari) return;
+        if (d.section === "head") {
+          const dow = new Date(bln.year, bln.month, k + 1).getDay();
+          if (dow === 0 || dow === 6 || kal[k]?.jenis === "libur") d.cell.styles.textColor = [198, 40, 40];
+          return;
+        }
+        if (d.section !== "body") return;
+        const sel = daftar[d.row.index]?.kalender[k];
+        if (!sel) return;
+        if (sel.jenis === "status") {
+          d.cell.styles.fillColor = WARNA_STATUS_PDF[sel.status];
+          d.cell.styles.textColor = [255, 255, 255];
+          d.cell.styles.fontStyle = "bold";
+        } else if (sel.jenis === "libur") {
+          d.cell.styles.fillColor = [209, 213, 219];
+        }
+        if (sel.awalPkl) {
+          d.cell.styles.lineWidth = 0.7;
+          d.cell.styles.lineColor = [12, 45, 72];
+          d.cell.styles.fontStyle = "bold";
+        }
+      },
+    });
+  });
+
+  const total = doc.getNumberOfPages();
+  for (let i = 1; i <= total; i++) {
+    doc.setPage(i);
+    doc.setFont(FONT, "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(60, 60, 60);
+    doc.setLineWidth(0.2);
+    doc.line(M, 200, 297 - M, 200);
+    doc.text(`${MEREK.nama} - ${MEREK.instansi}`, M, 205);
+    doc.text(`Halaman ${i} dari ${total}`, 297 - M, 205, { align: "right" });
+  }
+  return doc;
+}
+
+export async function downloadStatistikPdf(laporan) {
+  const doc = await buildStatistikPdf(laporan);
+  const kunci = (b) => `${b.year}-${String(b.month + 1).padStart(2, "0")}`;
+  const a = laporan[0];
+  const z = laporan[laporan.length - 1];
+  doc.save(`statistik-peserta-pkl_${laporan.length === 1 ? kunci(a) : `${kunci(a)}_sd_${kunci(z)}`}.pdf`);
+}
