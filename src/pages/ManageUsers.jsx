@@ -403,6 +403,9 @@ export default function ManageUsers() {
     "fixed inset-0 z-50 flex items-end justify-center bg-[#0c2d48]/50 p-4 backdrop-blur-sm sm:items-center";
   const panelCls =
     "relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 text-[#0c2d48] shadow-2xl";
+  const panelLebarCls =
+    "relative max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-5 text-[#0c2d48] shadow-2xl sm:p-6";
+  const labelCompact = "mb-1 block text-sm font-semibold";
   const tutupCls =
     "absolute right-4 top-4 rounded-full p-1.5 text-slate-400 hover:bg-primary-50 hover:text-primary-700";
 
@@ -771,7 +774,7 @@ export default function ManageUsers() {
       {/* Modal tambah user */}
       {showModal && (
         <div className={overlayCls} style={{ ...FONT, color: TINTA }}>
-          <div className={panelCls}>
+          <div className={panelLebarCls}>
             <button
               onClick={() => {
                 cekTambah.atur();
@@ -783,14 +786,93 @@ export default function ManageUsers() {
             >
               <X className="h-5 w-5" />
             </button>
-            <h2 className="mb-5 text-lg font-bold tracking-tight">
+            <h2 className="mb-4 text-lg font-bold tracking-tight">
               Tambah{" "}
               {activeTab === "peserta" ? "peserta baru" : "pembimbing baru"}
             </h2>
 
-            <form onSubmit={handleAddUser} className="space-y-4">
+            <form
+              onSubmit={handleAddUser}
+              className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2"
+            >
               <div>
-                <label htmlFor="u-email" className={labelCls}>
+                <label htmlFor="u-role" className={labelCompact}>
+                  Role akun
+                </label>
+                <select
+                  id="u-role"
+                  value={newUser.role}
+                  onChange={(e) => {
+                    setNewUser({ ...newUser, role: e.target.value });
+                    if (e.target.value === "peserta") {
+                      kuotaTambah.periksa(newUser.periode_mulai, newUser.periode_selesai);
+                    } else {
+                      kuotaTambah.atur();
+                    }
+                  }}
+                  className={`${INPUT_CLS} h-10`}
+                >
+                  <option value="peserta">Peserta PKL</option>
+                  <option value="pembimbing">Pembimbing Lapangan</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </div>
+
+              {newUser.role === "peserta" ? (
+                <div>
+                  <label htmlFor="u-jenis" className={labelCompact}>
+                    Jenis
+                  </label>
+                  <select
+                    id="u-jenis"
+                    value={newUser.jenis_peserta}
+                    onChange={(e) =>
+                      setNewUser({ ...newUser, jenis_peserta: e.target.value })
+                    }
+                    className={`${INPUT_CLS} h-10`}
+                  >
+                    <option value="Mahasiswa">Mahasiswa (D3/S1)</option>
+                    <option value="Siswa">Siswa (SMK/SMA)</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="u-pw" className={labelCompact}>
+                    Password default
+                  </label>
+                  <input
+                    id="u-pw"
+                    required
+                    type="text"
+                    value={newUser.password}
+                    onChange={(e) =>
+                      setNewUser({ ...newUser, password: e.target.value })
+                    }
+                    className={`${INPUT_CLS} h-10`}
+                    placeholder="Min. 6 karakter"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="u-nama" className={labelCompact}>
+                  Nama lengkap
+                </label>
+                <input
+                  id="u-nama"
+                  required
+                  type="text"
+                  value={newUser.nama_lengkap}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, nama_lengkap: e.target.value })
+                  }
+                  placeholder="Nama lengkap"
+                  className={`${INPUT_CLS} h-10`}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="u-email" className={labelCompact}>
                   Email
                 </label>
                 <input
@@ -806,90 +888,16 @@ export default function ManageUsers() {
                   autoComplete="off"
                   aria-invalid={cekTambah.hasil.status === "dipakai" || cekTambah.hasil.status === "salah" || undefined}
                   aria-describedby="u-email-info"
-                  className={`${INPUT_CLS} h-11 ${bingkaiEmail(cekTambah.hasil)}`}
+                  className={`${INPUT_CLS} h-10 ${bingkaiEmail(cekTambah.hasil)}`}
                 />
                 <CatatanEmail id="u-email-info" hasil={cekTambah.hasil} />
-              </div>
-              <div>
-                <label htmlFor="u-pw" className={labelCls}>
-                  Password default
-                </label>
-                <input
-                  id="u-pw"
-                  required
-                  type="text"
-                  value={newUser.password}
-                  onChange={(e) =>
-                    setNewUser({ ...newUser, password: e.target.value })
-                  }
-                  className={`${INPUT_CLS} h-11`}
-                  placeholder="Min. 6 karakter"
-                />
-              </div>
-              <div>
-                <label htmlFor="u-nama" className={labelCls}>
-                  Nama lengkap
-                </label>
-                <input
-                  id="u-nama"
-                  required
-                  type="text"
-                  value={newUser.nama_lengkap}
-                  onChange={(e) =>
-                    setNewUser({ ...newUser, nama_lengkap: e.target.value })
-                  }
-                  placeholder="Nama lengkap"
-                  className={`${INPUT_CLS} h-11`}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="u-role" className={labelCls}>
-                  Role akun
-                </label>
-                <select
-                  id="u-role"
-                  value={newUser.role}
-                  onChange={(e) => {
-                    setNewUser({ ...newUser, role: e.target.value });
-                    if (e.target.value === "peserta") {
-                      kuotaTambah.periksa(newUser.periode_mulai, newUser.periode_selesai);
-                    } else {
-                      kuotaTambah.atur();
-                    }
-                  }}
-                  className={`${INPUT_CLS} h-11`}
-                >
-                  <option value="peserta">Peserta PKL</option>
-                  <option value="pembimbing">Pembimbing Lapangan</option>
-                  <option value="admin">Administrator</option>
-                </select>
               </div>
 
               {/* Isian khusus peserta */}
               {newUser.role === "peserta" && (
-                <div className="grid grid-cols-2 gap-3">
+                <>
                   <div>
-                    <label htmlFor="u-jenis" className={labelCls}>
-                      Jenis
-                    </label>
-                    <select
-                      id="u-jenis"
-                      value={newUser.jenis_peserta}
-                      onChange={(e) =>
-                        setNewUser({
-                          ...newUser,
-                          jenis_peserta: e.target.value,
-                        })
-                      }
-                      className={`${INPUT_CLS} h-11`}
-                    >
-                      <option value="Mahasiswa">Mahasiswa (D3/S1)</option>
-                      <option value="Siswa">Siswa (SMK/SMA)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="u-inst" className={labelCls}>
+                    <label htmlFor="u-inst" className={labelCompact}>
                       Instansi
                     </label>
                     <input
@@ -898,17 +906,14 @@ export default function ManageUsers() {
                       type="text"
                       value={newUser.asal_instansi}
                       onChange={(e) =>
-                        setNewUser({
-                          ...newUser,
-                          asal_instansi: e.target.value,
-                        })
+                        setNewUser({ ...newUser, asal_instansi: e.target.value })
                       }
                       placeholder="Sekolah / universitas"
-                      className={`${INPUT_CLS} h-11`}
+                      className={`${INPUT_CLS} h-10`}
                     />
                   </div>
-                  <div className="col-span-2">
-                    <label htmlFor="u-nomor" className={labelCls}>
+                  <div>
+                    <label htmlFor="u-nomor" className={labelCompact}>
                       {labelNomorInduk(newUser.jenis_peserta, true)}
                     </label>
                     <input
@@ -919,21 +924,18 @@ export default function ManageUsers() {
                       maxLength={30}
                       value={newUser.nomor_induk}
                       onChange={(e) =>
-                        setNewUser({
-                          ...newUser,
-                          nomor_induk: e.target.value,
-                        })
+                        setNewUser({ ...newUser, nomor_induk: e.target.value })
                       }
                       placeholder={
                         newUser.jenis_peserta === "Siswa"
                           ? "Nomor induk siswa"
                           : "Nomor induk mahasiswa"
                       }
-                      className={`${INPUT_CLS} h-11`}
+                      className={`${INPUT_CLS} h-10`}
                     />
                   </div>
                   <div>
-                    <label htmlFor="u-mulai" className={labelCls}>
+                    <label htmlFor="u-mulai" className={labelCompact}>
                       Mulai PKL
                     </label>
                     <input
@@ -942,17 +944,14 @@ export default function ManageUsers() {
                       type="date"
                       value={newUser.periode_mulai}
                       onChange={(e) => {
-                        setNewUser({
-                          ...newUser,
-                          periode_mulai: e.target.value,
-                        });
+                        setNewUser({ ...newUser, periode_mulai: e.target.value });
                         kuotaTambah.periksa(e.target.value, newUser.periode_selesai);
                       }}
-                      className={`${INPUT_CLS} h-11`}
+                      className={`${INPUT_CLS} h-10`}
                     />
                   </div>
                   <div>
-                    <label htmlFor="u-selesai" className={labelCls}>
+                    <label htmlFor="u-selesai" className={labelCompact}>
                       Selesai PKL
                     </label>
                     <input
@@ -962,28 +961,41 @@ export default function ManageUsers() {
                       min={newUser.periode_mulai || undefined}
                       value={newUser.periode_selesai}
                       onChange={(e) => {
-                        setNewUser({
-                          ...newUser,
-                          periode_selesai: e.target.value,
-                        });
+                        setNewUser({ ...newUser, periode_selesai: e.target.value });
                         kuotaTambah.periksa(newUser.periode_mulai, e.target.value);
                       }}
-                      className={`${INPUT_CLS} h-11`}
+                      className={`${INPUT_CLS} h-10`}
                     />
                   </div>
                   <CatatanKuota
                     hasil={kuotaTambah.hasil}
                     id="u-kuota-info"
-                    className="col-span-2 -mt-1"
+                    className="sm:col-span-2 -mt-1"
                   />
-                  <p className="col-span-2 -mt-1 text-xs text-[#0c2d48]/60">
-                    Akun otomatis nonaktif sehari setelah tanggal selesai.
-                    Datanya tetap ada di Arsip.
+                  <div>
+                    <label htmlFor="u-pw" className={labelCompact}>
+                      Password default
+                    </label>
+                    <input
+                      id="u-pw"
+                      required
+                      type="text"
+                      value={newUser.password}
+                      onChange={(e) =>
+                        setNewUser({ ...newUser, password: e.target.value })
+                      }
+                      className={`${INPUT_CLS} h-10`}
+                      placeholder="Min. 6 karakter"
+                    />
+                  </div>
+                  <p className="self-end pb-1 text-xs leading-snug text-[#0c2d48]/60">
+                    Akun nonaktif otomatis sehari setelah tanggal selesai; data
+                    tetap ada di Arsip.
                   </p>
-                </div>
+                </>
               )}
 
-              <label className="flex items-start gap-2 text-sm text-[#0c2d48]">
+              <label className="flex items-start gap-2 text-sm text-[#0c2d48] sm:col-span-2">
                 <input
                   type="checkbox"
                   checked={newUser.kirim_konfirmasi}
@@ -995,24 +1007,36 @@ export default function ManageUsers() {
                 <span>
                   Kirim email konfirmasi ke alamat ini
                   <span className="block text-xs text-[#0c2d48]/60">
-                    Pengguna harus mengklik tautan di email lalu bisa langsung
-                    masuk. Hilangkan centang bila email tidak aktif; akun
-                    langsung dapat dipakai.
+                    Pengguna klik tautan di email lalu bisa langsung masuk.
+                    Hilangkan centang bila email tidak aktif.
                   </span>
                 </span>
               </label>
 
-              <button
-                type="submit"
-                disabled={
-                  loading ||
-                  cekTambah.terblokir ||
-                  (newUser.role === "peserta" && kuotaTambah.terblokir)
-                }
-                className="mt-2 h-12 w-full rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-60"
-              >
-                {loading ? "Memproses..." : "Simpan akun"}
-              </button>
+              <div className="flex gap-3 sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    cekTambah.atur();
+                    kuotaTambah.atur();
+                    setShowModal(false);
+                  }}
+                  className="h-11 flex-1 rounded-xl border border-slate-200 font-semibold text-[#0c2d48] hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    loading ||
+                    cekTambah.terblokir ||
+                    (newUser.role === "peserta" && kuotaTambah.terblokir)
+                  }
+                  className="h-11 flex-[2] rounded-xl bg-primary-700 font-bold text-white hover:bg-primary-600 disabled:opacity-60"
+                >
+                  {loading ? "Memproses..." : "Simpan akun"}
+                </button>
+              </div>
             </form>
           </div>
         </div>
