@@ -189,7 +189,7 @@ export default function StatistikPeserta() {
           </div>
         </header>
 
-        <div className="mx-auto max-w-6xl px-5 pb-28 pt-6 sm:px-8">
+        <div className="mx-auto max-w-6xl px-5 pb-6 pt-6 sm:px-8">
           {loading || !data ? (
             <div className="flex justify-center py-20">
               <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#0369a1] border-t-transparent" />
