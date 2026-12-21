@@ -60,6 +60,7 @@ export default function ManageUsers() {
   // Id akun yang emailnya belum dikonfirmasi, dan akun yang sedang dikirimi ulang
   const [belumKonfirmasi, setBelumKonfirmasi] = useState(() => new Set());
   const [mengirimUlang, setMengirimUlang] = useState(null);
+  const [mengonfirmasi, setMengonfirmasi] = useState(null);
   // Ubah periode PKL peserta
   const [periodeTarget, setPeriodeTarget] = useState(null);
   const [periodeForm, setPeriodeForm] = useState({ mulai: "", selesai: "" });
@@ -105,6 +106,24 @@ export default function ManageUsers() {
       toast.error(err.message || "Gagal mengirim ulang email");
     } finally {
       setMengirimUlang(null);
+    }
+  };
+
+  // Email tidak sampai: admin menandai akun sebagai terkonfirmasi (peserta bisa langsung login)
+  const konfirmasiManual = async (user) => {
+    setMengonfirmasi(user.id);
+    try {
+      await callAdminUsers({ action: "konfirmasi_manual", id: user.id });
+      setBelumKonfirmasi((s) => {
+        const baru = new Set(s);
+        baru.delete(user.id);
+        return baru;
+      });
+      toast.success(`Akun ${user.nama_lengkap || "pengguna"} dikonfirmasi, sudah bisa login`);
+    } catch (err) {
+      toast.error(err.message || "Gagal mengonfirmasi akun");
+    } finally {
+      setMengonfirmasi(null);
     }
   };
 
@@ -529,6 +548,14 @@ export default function ManageUsers() {
                           className="underline underline-offset-2 hover:text-amber-900 disabled:opacity-60"
                         >
                           {mengirimUlang === user.id ? "Mengirim..." : "Kirim ulang"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => konfirmasiManual(user)}
+                          disabled={mengonfirmasi === user.id}
+                          className="underline underline-offset-2 hover:text-amber-900 disabled:opacity-60"
+                        >
+                          {mengonfirmasi === user.id ? "Memproses..." : "Konfirmasi manual"}
                         </button>
                       </p>
                     )}

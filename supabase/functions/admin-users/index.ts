@@ -4,7 +4,7 @@
 // "cek_email" (apakah email sudah dipakai), "update_profil" (ubah email/nama/instansi),
 // dan "cek_kuota" (sisa kuota peserta PKL pada suatu periode; maksimal 25 peserta per hari).
 // Konfirmasi email: "create" mengirim email konfirmasi (kirim_konfirmasi, default true);
-// "kirim_ulang_konfirmasi" mengirim ulang; "status_konfirmasi" daftar id yang belum konfirmasi.
+// "kirim_ulang_konfirmasi" mengirim ulang; "konfirmasi_manual" menandai terkonfirmasi tanpa email; "status_konfirmasi" daftar id yang belum konfirmasi.
 // Secret opsional APP_URL = alamat aplikasi tujuan setelah tautan konfirmasi diklik.
 // Hanya boleh dipanggil oleh user dengan role 'admin' di public.users (pengecualian: pembimbing boleh "cek_kuota").
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -260,6 +260,19 @@ Deno.serve(async (req) => {
     if (au.user.email_confirmed_at) return json({ error: "Email sudah dikonfirmasi." }, 400);
     const gagal = await kirimKonfirmasi(String(au.user.email));
     if (gagal) return json({ error: "Email gagal dikirim: " + gagal }, 400);
+    return json({ ok: true });
+  }
+
+  // ---------- KONFIRMASI MANUAL ----------
+  // Untuk akun yang emailnya tidak sampai: admin menandai email sebagai terkonfirmasi.
+  if (payload.action === "konfirmasi_manual") {
+    const id = String(payload.id ?? "");
+    if (!id) return json({ error: "id wajib" }, 400);
+    const { data: au, error: auErr } = await admin.auth.admin.getUserById(id);
+    if (auErr || !au?.user) return json({ error: "User tidak ditemukan" }, 404);
+    if (au.user.email_confirmed_at) return json({ error: "Email sudah dikonfirmasi." }, 400);
+    const { error: upErr } = await admin.auth.admin.updateUserById(id, { email_confirm: true });
+    if (upErr) return json({ error: "Gagal mengonfirmasi: " + upErr.message }, 400);
     return json({ ok: true });
   }
 
