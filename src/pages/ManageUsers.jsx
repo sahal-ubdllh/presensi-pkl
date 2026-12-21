@@ -18,6 +18,7 @@ import { supabase } from "../lib/supabase";
 import { callAdminUsers } from "../lib/adminUsers";
 import { teksPeriode, hariIniWIB } from "../utils/periode";
 import { labelNomorInduk } from "../utils/nomorInduk";
+import { samarkanEmail } from "../utils/samarkanEmail";
 import toast from "react-hot-toast";
 import AvatarUser from "../components/AvatarUser";
 import KonfirmasiDialog from "../components/KonfirmasiDialog";
@@ -99,7 +100,7 @@ export default function ManageUsers() {
     setMengirimUlang(user.id);
     try {
       await callAdminUsers({ action: "kirim_ulang_konfirmasi", id: user.id });
-      toast.success(`Email konfirmasi dikirim ulang ke ${user.email}`);
+      toast.success(`Email konfirmasi dikirim ulang ke ${samarkanEmail(user.email)}`);
     } catch (err) {
       toast.error(err.message || "Gagal mengirim ulang email");
     } finally {
@@ -516,7 +517,7 @@ export default function ManageUsers() {
                       )}
                     </div>
                     <p className="truncate text-xs text-[#0c2d48]/60">
-                      {user.email}
+                      {samarkanEmail(user.email)}
                     </p>
                     {belumKonfirmasi.has(user.id) && (
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] font-medium text-amber-700">
@@ -617,7 +618,7 @@ export default function ManageUsers() {
             <p className="mb-5 mt-1 break-all text-sm text-[#0c2d48]/65">
               {resetTarget.nama_lengkap}
               <br />
-              <span className="text-xs">{resetTarget.email}</span>
+              <span className="text-xs">{samarkanEmail(resetTarget.email)}</span>
             </p>
 
             {resetDone ? (
