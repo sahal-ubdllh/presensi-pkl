@@ -267,7 +267,7 @@ export default function StatistikPeserta() {
               ) : tampilan === "tabel" ? (
                 <TabelRekap daftar={daftar} />
               ) : (
-                <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                <div className="mt-4 grid gap-3 lg:grid-cols-3">
                   {daftar.map((p) => {
                     const w = warna(p.persen);
                     return (
